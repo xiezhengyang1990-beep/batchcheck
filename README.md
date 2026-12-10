@@ -10,6 +10,8 @@ git clone --depth 1 --branch v0.2 https://github.com/xiezhengyang1990-beep/batch
 
 [Quick tutorial: try the example, then use your own CSVs](docs/quick-tutorial.md)
 
+[Download the v0.2 CSV starter ZIP](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.2/BatchCheck-v0.2-CSV-starter.zip) (blank templates, a fictional example and expected results).
+
 ![Fictional batch: amber has one reported success to keep for review; moss has no attempt record. Without an independent receipt, the batch is on hold and the manual retry-review list is empty.](docs/assets/batchcheck-before-after.png)
 
 ---
