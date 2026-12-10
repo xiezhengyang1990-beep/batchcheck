@@ -1,0 +1,1 @@
+{"id":"row-http-failed","custom_id":"job-http-failed","response":{"status_code":500,"body":{"object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"FICTION_TEXT_SENTINEL","refusal":null},"finish_reason":"stop"}]}},"error":null}

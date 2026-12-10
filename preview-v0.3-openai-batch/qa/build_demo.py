@@ -35,7 +35,10 @@ allowed = {
     "IN_PROGRESS_REPORTED_STATES", "Unreadable", "unique", "nonfinite", "finite", "shape", "SIGNAL_BUCKETS",
     "has_text", "structured_nested_error", "response_signal", "BadMetadata", "usable_reference",
     "METADATA_ERRORS", "TEXT_ROLES", "TEXT_FILE_NAMES", "TEXT_FILE_ERRORS", "TEXT_PRESENCE", "TEXT_NO_COMPARISON",
-    "text_number", "text_rows", "text_next_step", "summarize_text",
+    "text_number", "text_rows", "text_next_step", "summarize_text", "report_from_lines",
+    "LARGE_FILE_ERRORS", "LARGE_FILE_WARNINGS", "LARGE_END_COUNTS",
+    "CHAT_SIGNAL_BUCKETS", "CHAT_FINISH", "CHAT_UNKNOWN", "CHAT_CONFLICT",
+    "chat_function_shape", "chat_tool_shape", "chat_choice_signal", "chat_response_signal",
 }
 passive = [n for n in module.body if name(n) in allowed]
 assert {name(n) for n in passive} == allowed
@@ -45,7 +48,6 @@ core = [
     *(original_span(n.lineno,n.end_lineno) for n in passive),
     split_body("read_selected", lambda s: isinstance(s,ast.If) and ast.unparse(s.test) == "len(data) > MAX_BYTES",
                "def lines_from_bytes(data)"),
-    split_body("file_report", assigned("bins"), "def report_from_lines(role, index, lines, include_signals)"),
     split_body("load_reported_metadata", lambda s:isinstance(s,ast.Try)
                and any(assigned("batch")(n) for n in s.body), "def decode_saved_batch(blob)"),
     split_body("metadata_comparison", assigned("roles"), "def compare_saved_batch(counts, assigned, phase, reports)"),

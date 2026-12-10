@@ -25,6 +25,43 @@ python3 -B preview_unbound_files.py --folder examples/unbound --batch-metadata e
 
 Expect two local lines in each file, one observed HTTP error and one explicitly incomplete response. The saved snapshot says 6 total, 3 completed and 2 failed: the output numbers differ, the error numbers are the same. **Equal numbers do not prove the file came from this batch, that its records are valid, or that the batch is complete.** The preview does not read a snapshot unless you select it. The old JSON remains the default and the individual `--output` and `--error` options still work.
 
+### Optional: inspect Chat Completions result shapes
+
+For a separate fictional Chat Completions example:
+
+    python3 -B preview_unbound_files.py --folder examples/chat --chat-signals --format text
+
+Expect two generation-stop **lines** (one line contains two agreeing choices), one tool request,
+one explicit refusal, one mixed row, and an HTTP error on the error-file side. For Responses use the
+separate example above with --response-signals. The downloadable one-file demo remains a fixed
+Responses example, not a reader for your files. For your Chat exports, use the folder or explicit
+result-file flags; the saved body must have an explicit chat.completion envelope. A row enters at most one
+bucket; multiple choices must agree to yield a specific choice signal. Unknown or contradictory
+shapes are not resolved by guessing. A stop means generation stopped, not a successful job; tool
+and legacy function requests do not show that anything was executed. A saved HTTP 4xx/5xx code is
+a separate observation, never a model finish or proof of failure of the underlying work.
+Other endpoint envelopes and Batch-only errors are counted only as outside Chat choices. Chat and Responses
+can coexist, but they are different views of the same file lines and cannot be added. No request input, returned text, refusal text, IDs, or tool arguments are printed
+or executed. Source stays unconfirmed; this does not authorize resubmission.
+
+References: [OpenAI Batch guide](https://developers.openai.com/api/docs/guides/batch) and
+[Chat Completions response specification](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
+
+### Optional: preview a larger saved result file
+
+Keep the default for ordinary files, especially exports with very long individual lines. If a result
+file exceeds the ordinary 8,000,000-byte limit, opt in explicitly:
+
+    python3 -B preview_unbound_files.py --large-file --folder examples/unbound --format text
+
+Or replace the folder option with exactly one saved result file: `--output FILE.jsonl` or `--error FILE.jsonl`.
+The mode reads one file at a time. Each file is limited to 16,000,000 bytes, 8,000 lines, 262,144 bytes
+per line including its newline, and a cooperative 4-second scan budget. It refuses linked files.
+If a file exceeds a limit, its counts are withheld and the command exits 2; a separate readable file
+in the folder can still be shown. A saved Batch snapshot is read only if explicitly requested, as before.
+Reaching the end, seeing useful lines, or matching the snapshot counts still does not verify source
+or completeness, provide a receipt, or justify resubmitting. This option does not affect strict conversion.
+
 ## 2. Recorded batch: check local files before converting
 
 ```sh

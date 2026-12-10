@@ -2,8 +2,10 @@
   "schema": 1,
   "files": {
     "LICENSE": "bb5e0128050c349695ead59646679a093f77e540b17791958a629c2477aed97f",
-    "README.md": "484f321a45e169cdb4a813a305bbf54c245884c9fed61efb17de13fe2ae2cbb4",
+    "README.md": "000d0e299f85919bcd9cb446ab3370f8d27ec3935fc0eac97483f1300ee49b71",
     "docs/record-source-at-download.md": "2bd53b9f268a94af30bfe7d4d19378211b18e0b857c9a764f68f2b1ecd1179fa",
+    "examples/chat/error.jsonl": "81fec2c40bcf79ea272a5243c558a7c9e5aa0abfeee9a52d7f5025e97b23a0fd",
+    "examples/chat/output.jsonl": "7ee004291739e41d291d38210d50d36486cd5875989a01f7d721f1a4ae4a8c0b",
     "examples/checked/batch.json": "ebeb4e4cdf7fcc41c8399799afe1c470370b79fb7b01995ba20594ff27db4969",
     "examples/checked/download-manifest.json": "7d8173b2e645321083f7bb0751cc03b472b12a8fe330cfd2aea6dc9c330ca9a7",
     "examples/checked/raw/errors.jsonl": "aa66b8044078411aaa353000c1900373c92cfbd348b8d2914b653e542da94682",
@@ -13,12 +15,12 @@
     "examples/unbound/error.jsonl": "a285a0b539865117f6b19c3c31dd5814c5ed9321a84540fc33df95006cc9a898",
     "examples/unbound/output.jsonl": "8a004e957fd5c09f09fad4da35e189019411975986ad834b7a3b5a7a2d6cb614",
     "openai_batch_folder_to_csv.py": "36eb2eb8230be3ccd422438f1d9ff684d7d543e44158a8b07234348cdb221bdc",
-    "preview_unbound_files.py": "d195a88947ebdc0320fa7c809fcc625410df3c994dd0a49fb659f7d82898f79b",
-    "qa/README.md": "2f5320636095b5fa0a4f38eaf8e0d9acadac736ae94e6352b0b89afb8d15419a",
-    "qa/build_demo.py": "719254968331ea66573019cd192e6f35123463005590f353304a6b503f628d73",
-    "qa/build_release.py": "9f529a22bd912114616142f8ec8d10020e02672924510aca42b611822dd6a9c3",
+    "preview_unbound_files.py": "0deb397e177a00de07d0ab17f30dbf394dda94201de1b9a18849cbca220e88d9",
+    "qa/README.md": "a370ac45360afc1aec2b62459207cea584eb666d8db2ead71a65917e0469d2c8",
+    "qa/build_demo.py": "db5ab6feb495bba199e052f92ad1e1cc71b48dc6d03b8609e3dabaec373cccd2",
+    "qa/build_release.py": "bfbcb460b982c487cdb4e1b93b5fb3ff0b82fbfca3355a7f09c7f469d2031cff",
     "qa/fixtures/folder-preview.json": "b749426fdfe29e4506b92663552f6eccd16d0ed7ba416804280f2020e1e40883",
-    "qa/smoke.py": "95a9243415ae4fcdd622b3fad1dfd56a9d3c34aae8318e3b5419c1c3115b785d"
+    "qa/smoke.py": "945335c963c47d0521cd367f6e761671c881fef6b64f5429ccf7c60cd6849810"
   },
-  "generated_demo_sha256": "19561e585eb4845eb6d9d222285b0023e10f0c11764b5912c7785ac85c694fdb"
+  "generated_demo_sha256": "156e07a5a56ee4295b4bad4c40e966d8ab1ef5de8c63ce357273486e86bb0a0b"
 }

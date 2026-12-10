@@ -1,4 +1,5 @@
 """One-command, synthetic-only maintenance check for the preview and standalone demo."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ PREVIEW = ROOT / "preview_unbound_files.py"
 STRICT = ROOT / "openai_batch_folder_to_csv.py"
 DEMO = ROOT / "BatchCheck-v0.3-demo.pyz"
 EXAMPLES = ROOT / "examples/unbound"
+CHAT_EXAMPLES = ROOT / "examples/chat"
 GOLDEN = ROOT / "qa/fixtures/folder-preview.json"
 NAMES = ("output.jsonl", "error.jsonl", "batch_snapshot.json")
 FOOTER = b"Source unconfirmed. No files written. Do not resubmit based on this preview.\n"
@@ -86,7 +88,22 @@ def create_case(root, label, files):
 
 
 def tree(root):
-    return {item.relative_to(root): item.read_bytes() if item.is_file() else None for item in root.rglob("*")}
+    def file_sha(item):
+        with item.open("rb") as file:
+            return hashlib.file_digest(file, "sha256").digest()
+    return {item.relative_to(root): file_sha(item) if item.is_file() else None for item in root.rglob("*")}
+
+
+def generate_large_output(path):
+    """Use exactly 12,000,000 bytes in 5,000 ordinary synthetic JSONL rows."""
+    with path.open("xb") as file:
+        for i in range(5_000):
+            prefix = (f'{{"custom_id":"fictional-large-{i}","error":null,"response":{{"status_code":200,'
+                      f'"body":{{"status":"completed","output":"').encode()
+            tail = b'"}}}\n'
+            record = prefix + b"x" * (2400 - len(prefix) - len(tail)) + tail
+            check(len(record) == 2400, "synthetic fixture row size drifted")
+            file.write(record)
 
 
 def flags(folder):
@@ -102,6 +119,8 @@ def run():
     for path in (PREVIEW, STRICT, DEMO, GOLDEN, *(EXAMPLES / n for n in NAMES)):
         check(path.is_file(), f"missing {path.relative_to(ROOT)}; run from a staged v0.3 tree (see qa/README.md)")
     samples = {n:(EXAMPLES/n).read_bytes() for n in NAMES}
+    for n in ("output.jsonl", "error.jsonl"):
+        check((CHAT_EXAMPLES/n).is_file(), f"missing synthetic Chat fixture {n}")
     with tempfile.TemporaryDirectory(prefix="batchcheck-smoke-") as temporary:
         area = Path(temporary).resolve()
         cwd = create_case(area, "empty-working-dir", {})
@@ -123,7 +142,7 @@ def run():
 
         default, normal = preview_json("--folder", both, cwd=cwd)
         check([f["rows_seen"] for f in normal["files"]] == [2,2], "ordinary result folder did not describe both roles")
-        print("PASS 1/6: ordinary result folder")
+        print("PASS 1/9: ordinary result folder")
         _, single = preview_json("--folder", one, cwd=cwd)
         check([f["status"] for f in single["files"]] == ["SCANNED","MISSING"], "one missing result file was misreported")
         _, missing = preview_json("--folder", none, cwd=cwd, expect=2)
@@ -131,7 +150,7 @@ def run():
         missing_text, no_stderr = call(PREVIEW, "--folder", none, "--format", "text", cwd=cwd, expect=2)
         check(not no_stderr and missing_text.splitlines()[0].startswith(b"No result files were found here."),
               "missing-files next step not shown")
-        print("PASS 2/6: one or both files missing, with correct exit codes")
+        print("PASS 2/9: one or both files missing, with correct exit codes")
 
         _, valid_match = preview_json("--folder", match, "--batch-metadata", match/"batch_snapshot.json", cwd=cwd)
         _, wrong_match = preview_json("--folder", wrong, "--batch-metadata", wrong/"batch_snapshot.json", cwd=cwd)
@@ -143,7 +162,7 @@ def run():
         text, notes = call(PREVIEW, *flags(wrong), cwd=cwd)
         check(not notes and b"matching counts prove neither" in text and text.endswith(FOOTER),
               "same numbers must not silently imply same batch")
-        print("PASS 3/6: matching counts on unrelated data do not establish source")
+        print("PASS 3/9: matching counts on unrelated data do not establish source")
 
         explicit, signal = preview_json("--folder", both, "--response-signals", cwd=cwd)
         out, err=[f["response_signals"]["exclusive_row_counts"] for f in signal["files"]]
@@ -156,14 +175,14 @@ def run():
         strict_out, strict_err = call(STRICT, "--folder", strict_input, "--out-dir", want_csv, cwd=cwd, expect=2)
         check(not strict_out and b"download-manifest.json" in strict_err and not want_csv.exists(),
               "strict missing-manifest case did not reject without output")
-        print("PASS 4/6: HTTP and incomplete are not successes; strict missing manifest writes nothing")
+        print("PASS 4/9: HTTP and incomplete are not successes; strict missing manifest writes nothing")
 
         explicit_json, _ = preview_json("--folder", both, "--format", "json", cwd=cwd)
         # Normalize only OS newline convention. Any JSON key/value/order/space drift should be reviewed.
         pinned = GOLDEN.read_bytes().replace(b"\r\n",b"\n")
         check(default.replace(b"\r\n",b"\n")==explicit_json.replace(b"\r\n",b"\n")==pinned,
               "default or explicit JSON changed against the frozen compatibility fixture")
-        print("PASS 5/6: legacy and explicit JSON match the public-safe compatibility sample")
+        print("PASS 5/9: legacy and explicit JSON match the public-safe compatibility sample")
 
         new_demo = download/DEMO.name
         with zipfile.ZipFile(new_demo) as archive:
@@ -179,8 +198,81 @@ def run():
         check(not ignored_out and b"accepts no arguments" in ignored_err and str(wrong).encode() not in ignored_err,
               "demo must reject caller paths without exposing them")
         check(tree(area)==before, "an entry point changed a synthetic input or created a runtime file")
-        print("PASS 6/6: single-file demo matched CLI and rejected external input")
-    print("6/6 checks passed; no network, account, installs, or test leftovers.")
+        print("PASS 6/9: single-file demo matched CLI and rejected external input")
+
+        # Generate the larger fixture in our temporary folder, never in the source or shipped demo.
+        saved = json.loads(samples["batch_snapshot.json"])
+        saved["request_counts"] = {"total": 5002, "completed": 5000, "failed": 2}
+        mixed = create_case(area, "large-output-and-rejected-error", {
+            "batch_snapshot.json": (json.dumps(saved, sort_keys=True) + "\n").encode(),
+            # A valid error line is seen before the next line exceeds the cap.
+            "error.jsonl": samples["error.jsonl"].splitlines(keepends=True)[0] + b"x" * 262_144 + b"\n",
+        })
+        generate_large_output(mixed/"output.jsonl")
+        large_before = tree(area)
+
+        _, old_large = preview_json("--output", mixed/"output.jsonl", cwd=cwd, expect=2)
+        old_file = old_large["files"][0]
+        check(old_file["reason"] == "FILE_LIMIT" and "rows_seen" not in old_file and
+              "large_file_preview" not in old_large, "ordinary preview no longer enforces its default file size limit")
+        _, opt_in = preview_json("--large-file", "--output", mixed/"output.jsonl", cwd=cwd)
+        observed = opt_in["files"][0]
+        check(observed["rows_seen"] == 5000 and observed["large_file_scan"]["read_bytes"] == 12_000_000 and
+              opt_in["large_file_preview"]["batch_completeness"] == "NOT_ASSESSED",
+              "explicit large-file mode did not scan 12MB without claiming batch completeness")
+        print("PASS 7/9: default refuses 12MB; explicit large-file preview scans 5,000 lines")
+
+        mixed_args = ("--large-file", "--folder", mixed, "--batch-metadata", mixed/"batch_snapshot.json")
+        _, view = preview_json(*mixed_args, cwd=cwd, expect=2)
+        good, bad = view["files"]
+        good_cmp, bad_cmp = view["batch_metadata_comparison"]["roles"]
+        check(good["role"] == "output" and good["rows_seen"] == 5000 and
+              good_cmp["count_comparison"] == "RAW_ROW_COUNT_MATCH", "other result role lost its valid local observation")
+        check(bad["role"] == "error" and bad["status"] == "UNAVAILABLE" and
+              bad["reason"] == "LARGE_LINE_BYTE_LIMIT" and
+              bad["large_file_scan"]["status"] == "NO_FULL_FILE_PREVIEW" and
+              not ({"rows_seen","shape_counts","within_this_file_only","response_signals"} & bad.keys()),
+              "limited role leaked partial counts or did not report the withheld preview")
+        check(bad_cmp["reported_request_count"] == 2 and bad_cmp["local_rows_seen"] is None and
+              bad_cmp["count_comparison"] == "NOT_COMPARABLE" and
+              bad_cmp["not_comparable_reason"] == "LOCAL_ROW_COUNT_UNAVAILABLE",
+              "saved platform counts were used as local evidence for a refused file")
+        rendered, stderr = call(PREVIEW, *mixed_args, "--format", "text", cwd=cwd, expect=2)
+        check(not stderr and b"No partial counts are shown." in rendered and
+              b"Output (output.jsonl): read 5,000 raw rows." in rendered and
+              b"Error: reported 2 failed; local row count unavailable." in rendered and rendered.endswith(FOOTER),
+              "text did not explain usable role and withheld incomplete role separately")
+        check(tree(area) == large_before, "large-file preview changed an input or wrote an output file")
+        print("PASS 8/9: limited role withholds all local counts; other role and metadata stay separate")
+
+        # Both sets of counts may describe a line; never sum the two views. Only the Chat keys are additive.
+        chat_args = ("--folder", CHAT_EXAMPLES, "--response-signals")
+        _, previous = preview_json(*chat_args, cwd=cwd)
+        chat_stdout, chat = preview_json("--chat-signals", *chat_args, cwd=cwd)
+        without = dict(chat)
+        del without["chat_signals_note"]
+        without["files"] = [{k:v for k,v in f.items() if k != "chat_signals"} for f in chat["files"]]
+        check(without == previous, "Chat preview changed the existing envelope counts")
+        output, errors = chat["files"]
+        got = output["chat_signals"]["exclusive_row_counts"]
+        transport = errors["chat_signals"]["exclusive_row_counts"]
+        positives = {k:n for k,n in got.items() if n}
+        check(output["rows_seen"] == 5 and positives == {
+            "generation_stop_rows":2, "tool_request_rows":1, "explicit_refusal_rows":1,
+            "mixed_or_conflicting_rows":1,
+        }, "Chat multi-choice, stop, tool, refusal, or mixed classification regressed")
+        check(errors["rows_seen"] == 1 and {k:n for k,n in transport.items() if n} == {"http_error_status_rows":1},
+              "saved HTTP error was misread as a model choice or business outcome")
+        chat_text, stderr = call(PREVIEW, "--chat-signals", *chat_args, "--format", "text", cwd=cwd)
+        check(not stderr and b"Chat result lines: generation stopped 2" in chat_text and
+              b"not a completed job" in chat_text and b"does not show that a tool or function ran" in chat_text and
+              b"do not add them." in chat_text and chat_text.endswith(FOOTER),
+              "Chat text stopped guarding against business success, tool execution, or added views")
+        check(b"FICTION_" not in chat_text + chat_stdout and os.fsencode(ROOT) not in chat_text + chat_stdout,
+              "Chat preview exposed synthetic request, refusal, tool details, or a path")
+        check(tree(area) == large_before, "Chat preview created a runtime output")
+        print("PASS 9/9: Chat counts one result line, keeps HTTP separate, and does not expose or execute payloads")
+    print("9/9 checks passed; no network, account, installs, or test leftovers.")
 
 
 if __name__ == "__main__":

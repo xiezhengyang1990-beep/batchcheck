@@ -8,11 +8,16 @@ import os
 from pathlib import Path
 import stat
 import sys
+import time
 
 ROLES = ("input", "output", "error")
 CLI_RESULT_NAMES = (("output", "output.jsonl"), ("error", "error.jsonl"))
 MAX_BYTES = 8_000_000
 MAX_ROWS = 20_000
+LARGE_MAX_BYTES = 16_000_000
+LARGE_MAX_ROWS = 8_000
+LARGE_MAX_LINE_BYTES = 262_144
+LARGE_SCAN_SECONDS = 4.0  # Cooperative per-file deadline; not a hard timeout on a blocked OS read.
 MAX_FILES = 12
 MAX_METADATA_BYTES = 64_000
 COUNT_FIELDS = ("total", "completed", "failed")
@@ -149,7 +154,111 @@ def response_signal(role, row):
     return unknown
 
 
-def file_report(role, number, path, dir_fd=None, include_signals=False):
+CHAT_SIGNAL_BUCKETS = (
+    "generation_stop_rows", "length_limit_rows", "content_filter_rows", "explicit_refusal_rows",
+    "tool_request_rows", "legacy_function_request_rows", "http_error_status_rows",
+    "mixed_or_conflicting_rows", "unknown_rows", "outside_chat_choice_rows", "malformed_rows",
+)
+CHAT_FINISH = {"stop":"generation_stop_rows", "length":"length_limit_rows", "content_filter":"content_filter_rows",
+               "tool_calls":"tool_request_rows", "function_call":"legacy_function_request_rows"}
+CHAT_UNKNOWN = "unknown_rows"
+CHAT_CONFLICT = "mixed_or_conflicting_rows"
+
+
+def chat_function_shape(payload, argument_key):
+    # Check types only. Even invalid JSON inside an opaque string can be a generated request.
+    return isinstance(payload, dict) and has_text(payload.get("name")) and isinstance(payload.get(argument_key), str)
+
+
+def chat_tool_shape(tool):
+    if not isinstance(tool, dict) or not has_text(tool.get("id")):
+        return False
+    kind = tool.get("type")
+    if kind == "function":
+        return chat_function_shape(tool.get("function"), "arguments")
+    if kind == "custom":
+        return chat_function_shape(tool.get("custom"), "input")
+    return False
+
+
+def chat_choice_signal(choice):
+    if not isinstance(choice, dict):
+        return CHAT_UNKNOWN
+    finish = choice.get("finish_reason")
+    msg = choice.get("message")
+    if not isinstance(finish, str) or finish not in CHAT_FINISH or not isinstance(msg, dict):
+        return CHAT_UNKNOWN
+    role = msg.get("role")
+    if role is None:
+        return CHAT_UNKNOWN
+    if role != "assistant" or "delta" in choice:
+        return CHAT_CONFLICT
+    refusal, tools, function = msg.get("refusal"), msg.get("tool_calls"), msg.get("function_call")
+    if refusal is not None and not isinstance(refusal, str):
+        return CHAT_UNKNOWN
+    if ((tools is not None and not isinstance(tools, list))
+            or (function is not None and not isinstance(function, dict))):
+        return CHAT_UNKNOWN
+    tools_present, function_present = bool(tools), function is not None
+    if tools_present and function_present:
+        return CHAT_CONFLICT
+    if has_text(refusal):
+        return "explicit_refusal_rows" if finish == "stop" and not (tools_present or function_present) else CHAT_CONFLICT
+    if (tools_present and finish != "tool_calls") or (function_present and finish != "function_call"):
+        return CHAT_CONFLICT
+    if finish == "tool_calls":
+        if not tools_present or not all(chat_tool_shape(item) for item in tools):
+            return CHAT_UNKNOWN
+        # This is a request shaped like a tool request; never interpret or invoke the payload.
+    if finish == "function_call" and not chat_function_shape(function, "arguments"):
+        return CHAT_UNKNOWN
+    return CHAT_FINISH[finish]
+
+
+def chat_response_signal(role, row):
+    if not {"response","error"} <= row.keys():
+        return CHAT_UNKNOWN
+    response = row["response"]
+    if response is None:
+        # A saved Batch error is outside choice analysis; it does not establish an HTTP status or endpoint.
+        outer = row["error"]
+        return "outside_chat_choice_rows" if isinstance(outer, dict) and has_text(outer.get("code")) else CHAT_UNKNOWN
+    if not isinstance(response, dict) or type(response.get("status_code")) is not int:
+        return CHAT_UNKNOWN
+    status = response["status_code"]
+    if 400 <= status <= 599:
+        # Only the saved numeric transport status is observed, even if the payload is contradictory.
+        return "http_error_status_rows"
+    if not 200 <= status <= 299:
+        return CHAT_UNKNOWN
+    if row["error"] is not None:
+        return CHAT_CONFLICT
+    body = response.get("body")
+    if not isinstance(body, dict):
+        return CHAT_UNKNOWN
+    endpoint_shape = body.get("object")
+    if endpoint_shape != "chat.completion":
+        return "outside_chat_choice_rows" if has_text(endpoint_shape) else CHAT_UNKNOWN
+    if role != "output" or body.get("error") is not None or body.get("status") is not None:
+        return CHAT_CONFLICT
+    choices = body.get("choices")
+    if not isinstance(choices, list) or not 1 <= len(choices) <= 128:
+        return CHAT_UNKNOWN
+    seen = set()
+    labels = set()
+    for choice in choices:
+        index = choice.get("index") if isinstance(choice, dict) else None
+        if type(index) is not int or index < 0:
+            labels.add(CHAT_UNKNOWN)
+            continue
+        if index in seen:
+            return CHAT_CONFLICT
+        seen.add(index)
+        labels.add(chat_choice_signal(choice))
+    return next(iter(labels)) if len(labels) == 1 else CHAT_CONFLICT
+
+
+def file_report(role, number, path, dir_fd=None, include_signals=False, include_chat=False):
     index = {"role": role, "file_number_within_role": number}
     if dir_fd is not None:
         index["expected_name"] = path  # Fixed program-owned basename, never a user path.
@@ -160,10 +269,15 @@ def file_report(role, number, path, dir_fd=None, include_signals=False):
         return {**index, "status": status, "reason": str(e)}
     if dir_fd is not None:
         index["zero_bytes"] = not lines  # Only an actual empty file produces zero lines.
+    return report_from_lines(role, index, lines, include_signals, include_chat)
+
+
+def report_from_lines(role, index, lines, include_signals, include_chat=False):
     bins = dict.fromkeys(("request_shape_rows", "completed_shape_rows", "error_shape_rows",
                          "explicit_batch_expired_rows", "malformed_rows", "unclassified_rows"), 0)
     signal_counts = dict.fromkeys(SIGNAL_BUCKETS, 0) if include_signals and role != "input" else None
     signal_expiry = 0
+    chat_counts = dict.fromkeys(CHAT_SIGNAL_BUCKETS, 0) if include_chat and role != "input" else None
     same = defaultdict(lambda: defaultdict(int))
     for line in lines:
         try:
@@ -178,7 +292,11 @@ def file_report(role, number, path, dir_fd=None, include_signals=False):
             bins["malformed_rows"] += 1
             if signal_counts is not None:
                 signal_counts["malformed_rows"] += 1
+            if chat_counts is not None:
+                chat_counts["malformed_rows"] += 1
             continue
+        if chat_counts is not None:
+            chat_counts[chat_response_signal(role, row)] += 1
         if signal_counts is not None:
             signal, signal_expired = response_signal(role, row)
             signal_counts[signal] += 1
@@ -198,10 +316,109 @@ def file_report(role, number, path, dir_fd=None, include_signals=False):
     if signal_counts is not None:
         result["response_signals"] = {"schema_version": 1, "exclusive_row_counts": signal_counts,
                                       "subsets": {"explicit_batch_expired_rows": signal_expiry}}
+    if chat_counts is not None:
+        result["chat_signals"] = {"schema_version": 1, "exclusive_row_counts": chat_counts}
     return result
 
 
-def cli_folder_report(folder, include_signals=False):
+class LargeScanStopped(Exception):
+    pass
+
+
+class LargeLines:
+    """A one-use bounded iterator for the existing aggregate reducer."""
+    def __init__(self, stream, deadline, clock):
+        self.stream = stream
+        self.deadline, self.clock = deadline, clock
+        self.n = 0
+        self.bytes_seen = 0
+        self.final_line_terminated = None
+
+    def __len__(self):
+        return self.n  # The reducer calls this only once it has exhausted the iterator.
+
+    def __iter__(self):
+        while True:
+            if self.clock() >= self.deadline:
+                raise LargeScanStopped("LARGE_TIME_LIMIT")
+            allowance = min(LARGE_MAX_LINE_BYTES, LARGE_MAX_BYTES - self.bytes_seen)
+            raw = self.stream.readline(allowance + 1)
+            if self.clock() >= self.deadline:
+                raise LargeScanStopped("LARGE_TIME_LIMIT")
+            if not raw:
+                return
+            if len(raw) > allowance:
+                reason = "LARGE_FILE_BYTE_LIMIT" if allowance < LARGE_MAX_LINE_BYTES else "LARGE_LINE_BYTE_LIMIT"
+                raise LargeScanStopped(reason)
+            self.bytes_seen += len(raw)
+            self.n += 1
+            if self.n > LARGE_MAX_ROWS:
+                raise LargeScanStopped("LARGE_ROW_LIMIT")
+            self.final_line_terminated = raw.endswith(b"\n")
+            yield raw[:-1] if self.final_line_terminated else raw
+
+
+def file_stamp(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+LARGE_NO_COUNTS = "No full-file preview was produced. No partial counts are shown."
+LARGE_END_COUNTS = "Reached the end of this file. These are observed file lines, not proof of a complete batch."
+
+
+def large_stopped(index, reason, status="UNAVAILABLE"):
+    return {**index, "status": status, "reason": reason,
+            "large_file_scan": {"status": "NO_FULL_FILE_PREVIEW", "coverage_note": LARGE_NO_COUNTS}}
+
+
+def large_file_report(role, number, path, dir_fd=None, include_signals=False, include_chat=False, clock=time.monotonic):
+    index = {"role":role,"file_number_within_role":number}
+    if dir_fd is not None:
+        index["expected_name"] = path  # The caller passes only a fixed basename in folder mode.
+    if any(not hasattr(os, n) for n in ("O_NOFOLLOW","O_NONBLOCK")):
+        return large_stopped(index, "SAFE_FILE_READ_UNAVAILABLE")
+    deadline = clock() + LARGE_SCAN_SECONDS
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    except FileNotFoundError:
+        if dir_fd is not None:
+            return large_stopped(index, "MISSING_FILE", status="MISSING")
+        return large_stopped(index, "FILE_UNREADABLE_OR_LINK")
+    except OSError:
+        return large_stopped(index, "FILE_UNREADABLE_OR_LINK")
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            return large_stopped(index, "LARGE_NON_PLAIN_FILE")
+        if before.st_size > LARGE_MAX_BYTES:
+            return large_stopped(index, "LARGE_FILE_BYTE_LIMIT")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            lines = LargeLines(stream, deadline, clock)
+            result = report_from_lines(role, index, lines, include_signals, include_chat)
+        if clock() >= deadline:
+            return large_stopped(index, "LARGE_TIME_LIMIT")
+        if file_stamp(os.fstat(fd)) != file_stamp(before) or lines.bytes_seen != before.st_size:
+            return large_stopped(index, "LARGE_FILE_CHANGED")
+    except LargeScanStopped as e:
+        return large_stopped(index, str(e))  # Discard all accumulated row counts for this file.
+    except OSError:
+        return large_stopped(index, "FILE_UNREADABLE_OR_LINK")
+    finally:
+        os.close(fd)
+    if dir_fd is not None:
+        result["zero_bytes"] = not len(lines)  # Needed by the existing metadata comparison.
+    warnings = []
+    if lines.final_line_terminated is False:
+        warnings.append("FINAL_LINE_WITHOUT_NEWLINE")
+    if result["shape_counts"]["malformed_rows"]:
+        warnings.append("MALFORMED_ROWS_PRESENT")
+    result["large_file_scan"] = {"status":"EOF_REACHED","read_bytes":lines.bytes_seen,
+                                 "final_line_terminated":lines.final_line_terminated,
+                                 "warnings":warnings, "coverage_note":LARGE_END_COUNTS}
+    return result
+
+
+def cli_folder_report(folder, include_signals=False, large_file=False, include_chat=False):
     if any(not hasattr(os, attr) for attr in ("O_DIRECTORY", "O_NOFOLLOW")):
         reason = "SAFE_FOLDER_READ_UNAVAILABLE"
     else:
@@ -211,9 +428,13 @@ def cli_folder_report(folder, include_signals=False):
             reason = "FOLDER_UNREADABLE_OR_LINK"
         else:
             try:
-                return [file_report(role, 1, name, d, include_signals) for role, name in CLI_RESULT_NAMES]
+                scan_file = large_file_report if large_file else file_report
+                return [scan_file(role, 1, name, d, include_signals, include_chat) for role, name in CLI_RESULT_NAMES]
             finally:
                 os.close(d)
+    if large_file:
+        return [large_stopped({"role":role,"file_number_within_role":1,"expected_name":name}, reason)
+                for role, name in CLI_RESULT_NAMES]
     return [{"role": role, "file_number_within_role": 1, "expected_name": name,
              "status": "UNAVAILABLE", "reason": reason} for role, name in CLI_RESULT_NAMES]
 
@@ -368,6 +589,18 @@ TEXT_FILE_ERRORS = {
     "FILE_LIMIT": "above the per-file byte limit",
     "ROW_LIMIT": "above the per-file row limit",
 }
+LARGE_FILE_ERRORS = {
+    "LARGE_FILE_BYTE_LIMIT": "file exceeds 16,000,000 bytes",
+    "LARGE_ROW_LIMIT": "file exceeds 8,000 lines",
+    "LARGE_LINE_BYTE_LIMIT": "one line exceeds 262,144 bytes including its newline",
+    "LARGE_TIME_LIMIT": "the 4-second scan budget was reached",
+    "LARGE_NON_PLAIN_FILE": "not a regular single-link file",
+    "LARGE_FILE_CHANGED": "the file changed while being read",
+}
+LARGE_FILE_WARNINGS = {
+    "FINAL_LINE_WITHOUT_NEWLINE": "The final line has no newline; that alone does not prove truncation.",
+    "MALFORMED_ROWS_PRESENT": "Some lines were malformed; they are counted as lines, not as completed results.",
+}
 TEXT_PRESENCE = {
     "ASSIGNED_BUT_LOCAL_FILE_MISSING": "The saved record reports a file for this role, but it is missing locally.",
     "NOT_ASSIGNED_AND_NOT_PRESENT": "The saved record reports no file for this role, and none was found locally.",
@@ -446,6 +679,10 @@ def text_next_step(metadata, files):
 def summarize_text(result):
     # Render only fixed phrases and numeric values; do not print raw file paths or values from JSON.
     lines = [text_next_step(result.get("batch_metadata_comparison"), result["files"])]
+    if result.get("large_file_preview") and any(
+        f.get("reason") in LARGE_FILE_ERRORS and f["status"] == "UNAVAILABLE" for f in result["files"]
+    ):
+        lines[0] = "A result file could not be fully previewed. See its reason below; no partial counts are shown."
     for file in result["files"]:
         role = file["role"]
         role_name = TEXT_ROLES[role]
@@ -456,12 +693,21 @@ def summarize_text(result):
             file_summary = "missing."
         elif state == "UNAVAILABLE":
             reason = TEXT_FILE_ERRORS.get(file.get("reason"), "no local row count is available")
-            file_summary = f"not read: {reason}."
+            if "large_file_scan" in file:
+                reason = LARGE_FILE_ERRORS.get(file.get("reason"), reason)
+                file_summary = f"no full-file preview: {reason}. No partial counts are shown."
+            else:
+                file_summary = f"not read: {reason}."
         elif file.get("rows_seen") == 0:
             file_summary = "present, empty (0 bytes; 0 rows)."
         else:
             file_summary = f"read {text_rows(file.get('rows_seen'))}."
         lines.append(f"{label}: {file_summary}")
+        if "large_file_scan" in file and state == "SCANNED":
+            lines.append(f"  {LARGE_END_COUNTS}")
+            for warning in file["large_file_scan"]["warnings"]:
+                if warning in LARGE_FILE_WARNINGS:
+                    lines.append(f"  {LARGE_FILE_WARNINGS[warning]}")
         signals = file.get("response_signals")
         if signals is not None:
             c = signals["exclusive_row_counts"]
@@ -477,10 +723,28 @@ def summarize_text(result):
                     f"top-level error {text_number(c['explicit_top_level_error_rows'])} "
                     f"(including {text_number(expired)} marked expired)."
                 )
-    if "response_signals_note" not in result:
-        lines.append("Use --response-signals to show HTTP failure, incomplete, and unknown response shapes.")
-    else:
+        chat = file.get("chat_signals")
+        if chat is not None:
+            c = chat["exclusive_row_counts"]
+            lines.extend((
+                f"  Chat result lines: generation stopped {text_number(c['generation_stop_rows'])}; "
+                f"length limit {text_number(c['length_limit_rows'])}; content filter {text_number(c['content_filter_rows'])}; "
+                f"explicit refusal {text_number(c['explicit_refusal_rows'])}.",
+                f"  Chat call requests: tools {text_number(c['tool_request_rows'])}; "
+                f"legacy function {text_number(c['legacy_function_request_rows'])}. "
+                f"Saved HTTP 4xx/5xx rows: {text_number(c['http_error_status_rows'])}.",
+                f"  Other rows: mixed or conflicting {text_number(c['mixed_or_conflicting_rows'])}; "
+                f"unknown {text_number(c['unknown_rows'])}; outside Chat choices {text_number(c['outside_chat_choice_rows'])}; "
+                f"malformed {text_number(c['malformed_rows'])}.",
+            ))
+    if "response_signals_note" in result:
         lines.append("An HTTP error does not say what happened to the job. Incomplete is not completed or failed.")
+    elif "chat_signals_note" not in result:
+        lines.append("Use --response-signals to show HTTP failure, incomplete, and unknown response shapes.")
+    if "chat_signals_note" in result:
+        lines.append("Chat and Responses counts are separate views of the same lines; do not add them.")
+        lines.append("A generation stop is not a completed job. A call request does not show that a tool or function ran. "
+                     "An HTTP error is not a Chat choice or a job outcome.")
     metadata = result.get("batch_metadata_comparison")
     if metadata is not None and metadata["status"] == "UNAVAILABLE":
         reason = METADATA_ERRORS.get(metadata.get("reason"), "Could not use the supplied saved Batch record.")
@@ -520,7 +784,9 @@ class PreviewArgumentParser(argparse.ArgumentParser):
         argv = sys.argv[1:]
         signal_mode = any(arg == "--response-signals" or arg.startswith("--response-signals=") for arg in argv)
         text_mode = "--format=text" in argv or any(argv[i:i+2] == ["--format", "text"] for i in range(len(argv)))
-        if ((signal_mode or text_mode) and
+        large_mode = any(arg == "--large-file" or arg.startswith("--large-file=") for arg in argv)
+        chat_mode = any(arg == "--chat-signals" or arg.startswith("--chat-signals=") for arg in argv)
+        if ((signal_mode or text_mode or large_mode or chat_mode) and
              (message.startswith("unrecognized arguments:") or "ignored explicit argument" in message)
                 or message.startswith("argument --format:")):
             # argparse may echo unknown argument values, including private paths.
@@ -541,18 +807,26 @@ def main():
                    help="add versioned, read-only response envelope row counts")
     p.add_argument("--format", choices=("json", "text"), default="json",
                    help="output format: JSON by default, or a readable text summary")
+    # The preview option is documented in the README; keep the legacy help/usage stable.
+    p.add_argument("--large-file", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--chat-signals", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
+    if a.chat_signals and a.input:
+        p.error("--chat-signals only reads result files; omit --input")
     if a.batch_metadata is not None and a.folder is None:
         p.error("--batch-metadata requires --folder")
     n = sum(len(getattr(a, role)) for role in ROLES)
     if a.folder is not None:
         if n:
             p.error("choose --folder or individual file options, not both")
-        reports = cli_folder_report(a.folder, a.response_signals)
+        reports = cli_folder_report(a.folder, a.response_signals, a.large_file, a.chat_signals)
     else:
+        if a.large_file and (n != 1 or a.input):
+            p.error("--large-file needs --folder or exactly one --output or --error")
         if not 1 <= n <= MAX_FILES:
             p.error(f"supply --folder or 1 to {MAX_FILES} local files")
-        reports = [file_report(role, i, path, include_signals=a.response_signals)
+        scan_file = large_file_report if a.large_file else file_report
+        reports = [scan_file(role, i, path, include_signals=a.response_signals, include_chat=a.chat_signals)
                    for role in ROLES for i, path in enumerate(getattr(a, role), 1)]
     result = {
         "mode": "UNCONFIRMED_FILE_PREVIEW",
@@ -569,6 +843,13 @@ def main():
             "Missing means the expected filename is absent. A zero-byte file is present, but has no rows. Neither proves batch completeness."
         ] if a.folder is not None else []),
     }
+    if a.large_file:
+        result["large_file_preview"] = {
+            "max_bytes_per_file":LARGE_MAX_BYTES,"max_line_bytes_including_newline":LARGE_MAX_LINE_BYTES,
+            "max_lines_per_file":LARGE_MAX_ROWS,"cooperative_scan_seconds_per_file":LARGE_SCAN_SECONDS,
+            "batch_completeness":"NOT_ASSESSED",
+            "note":"Limits are per file. For a refused file no partial counts are reported; another file can still have local observations."
+        }
     unavailable = any(f["status"] == "UNAVAILABLE" for f in reports)
     missing_all = all(f["status"] == "MISSING" for f in reports)
     if a.response_signals:
@@ -576,6 +857,12 @@ def main():
             "Use response_signals.exclusive_row_counts for the opt-in envelope view. The legacy shape_counts are unchanged; "
             "these two views are not additive. Expiry is a subset of its top-level error count. HTTP failures are transport "
             "observations, not business outcomes. Incomplete is neither success nor failure. Do not resubmit based on these counts."
+        )
+    if a.chat_signals:
+        result["chat_signals_note"] = (
+            "Counts apply once per physical result line, not unique requests. Chat and Responses are separate views; "
+            "do not add them. Saved HTTP 4xx/5xx status is an envelope observation, not a Chat choice or job outcome. "
+            "A generation stop proves no business outcome, and a call request does not show that it ran."
         )
     bad_metadata = False
     if a.batch_metadata is not None:

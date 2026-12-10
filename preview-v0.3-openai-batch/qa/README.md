@@ -6,7 +6,7 @@ From this v0.3 source-and-demo snapshot, run:
 python3 -B qa/smoke.py
 ```
 
-Expect six PASS lines and exit 0 (exit 1 means a check failed). Tested with Linux Python 3.12
+Expect nine PASS lines and exit 0 (exit 1 means a check failed). Tested with Linux Python 3.12
 and 3.13. Python 3.11 syntax was checked but not tested in that runtime. Safe POSIX directory
 reads are required; other platforms were not verified. No Git checkout, installs, account, root,
 API, or network is required. Only the test's own temporary fixtures are created and removed.
@@ -18,7 +18,11 @@ demo is missing, build or stage it before rerunning; the smoke test never downlo
 
 The check exercises normal and partial exports, matching counts on unrelated fixtures, HTTP error
 and incomplete responses, strict rejection without a manifest, default/explicit JSON compatibility,
-and the ZIP demo versus the current CLI on identical synthetic inputs. The committed JSON sample
+and the ZIP demo versus the current CLI on identical synthetic inputs. Two checks generate a 12 MB
+fixture inside the temporary folder only: default versus explicit mode, and a refused role with
+no partial counts or misleading metadata comparison while the other role is still readable. The Chat check
+compares six short fictional lines to their known counts, keeps HTTP separate, guards privacy, and
+checks that the existing Responses projection stays identical. The committed JSON sample
 captures the pre-change default output; review and update it deliberately only for an intended output
 contract change. The demo check is sample-sized; it cannot prove that two builds agree on all inputs.
 The child processes reject Python-level network, writes, and subprocess attempts. This is a development
