@@ -1,10 +1,71 @@
 # BatchCheck | offline batch reconciliation
 
-**BatchCheck does not read raw Apify exports directly.** Convert your requested items and attempt history to one of the two documented formats, then obtain a signed terminal receipt and provision a trusted root **independently of those exports**. No account, connector, Internet, download, execution or retry is part of this program.
+**BatchCheck does not read raw Apify exports directly.** Convert your requested items and attempt history to one of the two documented formats. You can inspect the resulting rows without a receipt. Formal retry review additionally requires a signed terminal receipt and a trusted root provisioned **independently of those exports**. No account, connector, Internet, download, execution or retry is part of this program.
 
 BatchCheck distinguishes a successful empty result from missing evidence, and safely holds truncated, conflicting, wrong-source or wrong-batch data. Released under the [MIT License](LICENSE).
 
-## Synthetic demo (Python 3.11+, no dependencies)
+## Is this for you?
+ 
+Use BatchCheck if you operate batch jobs with locally available request and attempt exports and want a review list of missing items, duplicate or conflicting evidence, and successful rows to preserve. You can do that even if your provider cannot independently sign a terminal receipt. In that case the gate stays HOLD and there are no retry-review entries.
+ 
+Do not use it as a web scraper, a native Apify export reader, a connector, a receipt signer, a proof of delivered work or charges, or an automatic retry tool. It cannot decide whether your workload has side effects or is safe to repeat. Convert source files locally before use; there is no lookup, crawling, or network call.
+ 
+## First run from an empty directory (Python 3.11+, no packages)
+ 
+Extract the source archive, then open a terminal in the extracted folder containing `quickstart.py`:
+ 
+```sh
+python3 -B quickstart.py
+python3 -B quickstart.py --format jsonl
+```
+ 
+Expected: preflight HOLD because one attempt is missing; `amber` has a visible reported success; no terminal receipt; empty retry-review list. In this example, amber had a valid delivered row with an empty technology list. It is not zero rows. This demo creates no signing key or receipt and writes nothing to your working directory. [Detailed walkthrough and copyable inputs](examples/README.md).
+ 
+## Run your own CSVs without a receipt
+
+Stay in the extracted folder. Create a new `first-input` subfolder and save the two small fictional files below as UTF-8. Each block includes the header and both data rows. To use your own evidence, replace the example IDs and rows, and use the same batch and source IDs in both CSVs and in the command. Match the **original requested URL** to a stable ID/reference, not the redirect or hostname.
+
+`first-input/requests.csv`:
+```csv
+batch_id,source_id,item_id,input_ref
+batch-example,source-example,task-empty,ref-empty
+batch-example,source-example,task-refused,ref-refused
+```
+
+`first-input/attempts.csv`:
+```csv
+batch_id,source_id,item_id,input_ref,attempt_id,sequence,state,output_count,retry_hint,error_code
+batch-example,source-example,task-empty,ref-empty,attempt-empty,1,succeeded,0,,
+batch-example,source-example,task-refused,ref-refused,attempt-refused,1,failed,0,no,INVALID_INPUT
+```
+
+Use the exact terminal strings `succeeded` and `failed` (not `success` or `failure`). Here the first row is a successful attempt with explicitly zero delivered outputs, distinct from a task that returned one row with an empty list. In the second row, `no` is an explicit refusal to retry. A blank `retry_hint` does not mean `no` and never implies `yes`. Leave it empty on the successful row; for a failure it means the decision is unspecified until you have evidence. For a supported transient `yes`, the recognized codes are `TEMP_UNAVAILABLE` and `WORKER_TERMINATED`; only an independently verified terminal receipt and eligible evidence can put a task into **manual** retry review.
+
+```sh
+python3 -B preflight.py --format csv --batch batch-example --source source-example --manifest first-input/requests.csv --attempts first-input/attempts.csv --text
+python3 -B batchcheck.py --format csv --batch batch-example --source source-example --seal example-unverified --manifest first-input/requests.csv --attempts first-input/attempts.csv
+```
+
+There is deliberately no `--receipt` or `--trust-root` here. The example seal text is a required CLI parameter, not a trusted receipt. The first command should print `READY_FOR_ATTESTATION`; it checks fields only. The second command **runs and prints JSON to the terminal, then exits 2**: `receipt_gate.status` is `HOLD`, `observations.visible_successful_attempts` shows `task-empty` (declared output count 0), and `retry_review_items` is `[]`. Exit 2 doesn't mean the program failed to run. Read the observation results; don't retry. If you do not know a seal for your own data, run preflight without a seal.
+
+## Preflight your own files without approval credentials
+ 
+```sh
+python3 -B preflight.py --format csv \
+  --batch EXPECTED_BATCH_ID --source EXPECTED_SOURCE_ID \
+  --manifest REQUESTS.csv --attempts ATTEMPTS.csv --text
+```
+ 
+Use `--format jsonl` for the documented nested variant; omit `--text` for JSON. You may add `--request-map` (CSV with exact `request_url,item_id,input_ref`) and optionally `--requested-urls` (CSV with the original `request_url` column) to verify the private map against both normalized ID/reference pairs and the original URL list. Do not substitute a redirected URL, domain or normalized query. It compares the exact URL **list** (including duplicates) and does not fetch anything. The list has no task IDs and cannot prove each URL actually belongs to the ID you entered, even when both lists match. Verify each URL → item ID using independent original evidence. A conflicting URL or unreadable sidecar clears related retention hints; if the affected item cannot be identified, preflight withholds the hints for all dependent items. If you don't have a URL map, preflight checks item IDs and input references only.
+ 
+Preflight names failing fields and flags missing or duplicate IDs, orphan records, ambiguous attempts and mismatched references. Blank or unknown retry_hint is not an explicit no, and blank delivered count is not zero. `READY_FOR_ATTESTATION` means the input fields line up for the modeled contract, **not** that the batch finished, that evidence is authenticated or that an item is safe to retry. Preflight has no receipt/key/signing options and cannot produce retry-review entries.
+ 
+## Reading the two report lanes (v0.2)
+ 
+- `observations`: describes supplied rows, whether or not the independent receipt gate passed. A visible successful attempt is a reported row that matches the exact requested ID and reference without ambiguity. Preserve it for review. An unverified export doesn't prove delivery; a missing row doesn't prove the job never ran; duplicate identical snapshots don't count as extra attempts. If source/batch identity cannot be read consistently, observations are unavailable rather than mixed. The top-level decision is not inferred from the observation lane.
+- `receipt_gate` and `retry_review_items`: the independent terminal-attestation gate remains separate. HOLD keeps the formal list empty; VERIFIED means only that the presented envelope and facts match the independently provisioned trust for that expected batch. Even then, an eligible `RETRY_REVIEW` is only for human review, never permission to execute. Receipt schema 3, CLI arguments, exit codes, `items` and the formal v0.1 fields retain their meanings; additive fields use `report_version: "0.2"`. Consumers should tolerate additive fields.
+ 
+## Optional verified-scope synthetic demo (still no operational permission)
 
 ```sh
 python3 -B demo.py --format csv

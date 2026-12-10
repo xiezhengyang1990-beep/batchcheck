@@ -1,0 +1,2 @@
+batch_id,source_id,item_id,input_ref,attempt_id,sequence,state,output_count,retry_hint,error_code
+fiction-batch-002,fiction-source,amber,ref-a,attempt-amber,1,succeeded,1,,

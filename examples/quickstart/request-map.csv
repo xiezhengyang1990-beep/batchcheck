@@ -1,0 +1,3 @@
+request_url,item_id,input_ref
+https://fictional.example/a,amber,ref-a
+https://fictional.example/b?source=sample,moss,ref-m

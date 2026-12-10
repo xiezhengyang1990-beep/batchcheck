@@ -1,0 +1,1 @@
+{"context":{"run":"fiction-batch-002","engine":"fiction-source"},"job":{"name":"amber","input_fingerprint":"ref-a"},"timeline":[{"try":{"token":"attempt-amber","position":1},"result":{"verdict":"FINISHED","delivered":1},"operator":{"disposition":"UNSPECIFIED","code":""}}]}

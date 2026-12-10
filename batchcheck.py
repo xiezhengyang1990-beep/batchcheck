@@ -12,6 +12,7 @@ import re
 import sys
 
 import decision_core as core
+from observe import assess
 
 DIGEST=re.compile("[a-f0-9]{64}")
 IDENT=core.IDENT
@@ -25,12 +26,15 @@ ROOT_KEYS={"schema","scope","key_id","secret_hex"}
 LEGACY_DEMO_KEY_SHA256="544003d1221eeb5f4f37e6869a77e538921694ab7552e11ce3698c3c77ad04fc"
 
 
-class GateFailure(Exception): pass
+class GateFailure(Exception):
+    def __init__(self, reason, **location):
+        super().__init__(reason)
+        self.location=location
 
 
-def require(cond, reason):
+def require(cond, reason, **location):
     if not cond:
-        raise GateFailure(reason)
+        raise GateFailure(reason, **location)
 
 
 def unique(pairs):
@@ -135,9 +139,10 @@ def identity(batch,source,expect):
 
 def keep(out,row):
     require(len(out)<core.MAX_ROWS,"INPUT_TOO_LARGE")
-    require(token(row["item_id"]) and token(row["input_ref"]),"INPUT_MALFORMED")
+    require(token(row["item_id"]),"INPUT_MALFORMED",field="item_id")
+    require(token(row["input_ref"]),"INPUT_MALFORMED",field="input_ref")
     if "attempt_id" in row:
-        require(token(row["attempt_id"]),"INPUT_MALFORMED")
+        require(token(row["attempt_id"]),"INPUT_MALFORMED",field="attempt_id")
     out.append(row)
 
 
@@ -145,10 +150,10 @@ def parse_csv(blob,columns,expect):
     r=csv.DictReader(StringIO(blob.decode("utf-8-sig"),newline=""),strict=True)
     headers=tuple(r.fieldnames or ())
     require(set(CSV_FIELDS)<=set(headers),"BATCH_IDENTITY_REQUIRED")
-    require(headers==CSV_FIELDS+columns,"INPUT_MALFORMED")
+    require(headers==CSV_FIELDS+columns,"INPUT_MALFORMED",field="header",expected=list(CSV_FIELDS+columns))
     rows=[]
     for row in r:
-        require(None not in row and None not in row.values(),"INPUT_MALFORMED")
+        require(None not in row and None not in row.values(),"INPUT_MALFORMED",line=r.line_num,field="column_count")
         identity(row["batch_id"],row["source_id"],expect)
         keep(rows,{k:row[k] for k in columns})
     return rows
@@ -161,7 +166,10 @@ def json_lines(blob):
 
 
 def shaped(obj,keys):
-    require(isinstance(obj,dict) and set(obj)==set(keys),"INPUT_MALFORMED")
+    require(isinstance(obj,dict),"INPUT_MALFORMED",field="json_object",expected=list(keys))
+    require(set(obj)==set(keys),"INPUT_MALFORMED",field="json_object",
+            missing_fields=[k for k in keys if k not in obj],
+            unexpected_field_count=len(set(obj)-set(keys)),expected=list(keys))
     return obj
 
 
@@ -196,8 +204,11 @@ def grouped_ledger(blob,expect):
             attempt=shaped(event["try"],("token","position"))
             result=shaped(event["result"],("verdict","delivered"))
             hint=shaped(event["operator"],("disposition","code"))
-            require(integer(attempt["position"]) and integer(result["delivered"]) and isinstance(hint["code"],str)
-                    and isinstance(hint["disposition"],str) and isinstance(result["verdict"],str),"INPUT_MALFORMED")
+            require(integer(attempt["position"]),"INPUT_MALFORMED",field="timeline.try.position")
+            require(integer(result["delivered"]),"INPUT_MALFORMED",field="timeline.result.delivered")
+            require(isinstance(hint["code"],str),"INPUT_MALFORMED",field="timeline.operator.code")
+            require(isinstance(hint["disposition"],str),"INPUT_MALFORMED",field="timeline.operator.disposition")
+            require(isinstance(result["verdict"],str),"INPUT_MALFORMED",field="timeline.result.verdict")
             keep(records,dict(item_id=job["name"],input_ref=job["input_fingerprint"],
                        attempt_id=attempt["token"],sequence=str(attempt["position"]),
                        state=JSON_STATUS.get(result["verdict"],"unknown"),
@@ -236,14 +247,44 @@ def block(reason,expect):
                 retry_review_items=[],performed_actions=0,review_only=True,side_effects_verified=False)
 
 
-def evaluate(a,mode):
+class InputSnapshot:
+    # The receipt verifier and observation lane share exactly the same bytes;
+    # a mid-call change on disk can't substitute freshly read observations.
+    def __init__(self,a):
+        self.a=a
+        self.raw=None
+        self.pair=None
+
+    def read(self):
+        if self.raw is None:
+            self.raw=(read_limited(self.a.manifest),read_limited(self.a.attempts))
+        return self.raw
+
+    def parse(self,expect):
+        require(all(token(x) for x in expect[:2]),"BATCH_IDENTITY_REQUIRED")
+        if self.pair is None:
+            plan,ledger=self.read()
+            funcs=[(parse_csv,(plan,core.MANIFEST,expect)),(parse_csv,(ledger,core.EVENT,expect))] if self.a.format=="csv" else [
+                         (grouped_plan,(plan,expect)),(grouped_ledger,(ledger,expect))]
+            records=[]
+            for role,(fn,args) in zip(("manifest","attempts"),funcs):
+                try:
+                    records.append(fn(*args))
+                except GateFailure as e:
+                    e.location.setdefault("input",role)
+                    raise
+            self.pair=tuple(records)
+        return self.pair
+
+
+def evaluate(a,mode,snapshot=None):
     expect=(a.batch,a.source,a.seal)
     require(all(token(k) for k in expect),"BATCH_IDENTITY_REQUIRED")
     require(bool(a.receipt),"RECEIPT_REQUIRED")
-    plan=read_limited(a.manifest); ledger=read_limited(a.attempts)
+    snapshot=InputSnapshot(a) if snapshot is None else snapshot
+    plan,ledger=snapshot.read()
     control=verify_receipt(a.receipt,a.trust_root,expect,plan,ledger,mode)
-    pair=(parse_csv(plan,core.MANIFEST,expect),parse_csv(ledger,core.EVENT,expect)) if a.format=="csv" else (
-        grouped_plan(plan,expect),grouped_ledger(ledger,expect))
+    pair=snapshot.parse(expect)
     cross_check(*pair,control)
     result=core.reconcile(*pair)
     result.pop("source_verified",None) # signed receipt isn't proof of external side effects
@@ -256,13 +297,27 @@ def evaluate(a,mode):
 def public_report(a,mode):
     # Only OPERATOR uses a neutral review taxonomy. The demo cannot produce a
     # machine-usable formal disposition or any populated retry-review list.
+    expect=(a.batch,a.source,a.seal)
+    snapshot=InputSnapshot(a)
     try:
-        out=evaluate(a,mode);code=0
+        out=evaluate(a,mode,snapshot);code=0
     except GateFailure as e:
         out=block(str(e),(a.batch,a.source,a.seal));code=2
     except (OSError, UnicodeError, ValueError, TypeError, AttributeError, csv.Error, RecursionError):
         out=block("INPUT_MALFORMED",(a.batch,a.source,a.seal));code=2
-    out.update(schema=3,mode=mode)
+    out.update(schema=3,mode=mode, report_version="0.2")
+    out["receipt_gate"]=dict(status="VERIFIED" if out["receipt_verified"] else "HOLD",
+                             reason=None if out["receipt_verified"] else out["reason"], execution_authorized=False)
+    try:
+        observations=assess(*snapshot.parse(expect))
+    except GateFailure as e:
+        observations=dict(inspection_status="UNAVAILABLE",reason=str(e),location=e.location,
+                          action_authority=False,items=[],visible_successful_attempts=[],findings=[])
+    except (OSError,UnicodeError,ValueError,TypeError,AttributeError,csv.Error,RecursionError):
+        observations=dict(inspection_status="UNAVAILABLE",reason="INPUT_MALFORMED",
+                          action_authority=False,items=[],visible_successful_attempts=[],findings=[])
+    observations["sealed_snapshot_verified"]=out["receipt_verified"]
+    out["observations"]=observations
     if mode=="DEMO":
         labels={"COMPLETE":"DEMO_COMPLETE","COMPLETE_EMPTY":"DEMO_EMPTY",
                 "RETRY_REVIEW":"DEMO_TRANSIENT_EXAMPLE","HOLD":"DEMO_HOLD",
