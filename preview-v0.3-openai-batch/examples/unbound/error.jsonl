@@ -1,0 +1,2 @@
+{"custom_id": "fictional-reed", "error": {"code": "batch_expired", "message": "Fictional example expiry."}, "id": "fictional-error-1", "response": null}
+{"custom_id": "fictional-http-error", "error": null, "id": "fictional-result-http-error", "response": {"body": {"error": {"code": null, "message": "Fictional example HTTP error.", "type": "invalid_request_error"}}, "request_id": "fictional-http-2", "status_code": 400}}

@@ -1,0 +1,24 @@
+{
+  "batch_id": "batch_fiction_EXAMPLE",
+  "files": [
+    {
+      "file_id": "file-fiction-input",
+      "relative_file": "raw/requests.jsonl",
+      "role": "input",
+      "sha256": "d3ec9d6498b90a91d839a94c8defdf8a79405b549b643967d677dd77115521e7"
+    },
+    {
+      "file_id": "file-fiction-output",
+      "relative_file": "raw/outputs.jsonl",
+      "role": "output",
+      "sha256": "a77cabcab13d18b84ebe1cf0040551f9db1b592e01e28e41de090dabe7be357b"
+    },
+    {
+      "file_id": "file-fiction-error",
+      "relative_file": "raw/errors.jsonl",
+      "role": "error",
+      "sha256": "aa66b8044078411aaa353000c1900373c92cfbd348b8d2914b653e542da94682"
+    }
+  ],
+  "schema": 1
+}

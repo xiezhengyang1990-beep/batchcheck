@@ -1,0 +1,13 @@
+{
+  "error_file_id": "file-fiction-preview-error",
+  "id": "batch_fiction_PREVIEW_GE",
+  "input_file_id": "file-fiction-preview-input",
+  "object": "batch",
+  "output_file_id": "file-fiction-preview-output",
+  "request_counts": {
+    "completed": 3,
+    "failed": 2,
+    "total": 6
+  },
+  "status": "expired"
+}

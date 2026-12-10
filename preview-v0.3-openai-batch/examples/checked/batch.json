@@ -1,0 +1,8 @@
+{
+  "error_file_id": "file-fiction-error",
+  "id": "batch_fiction_EXAMPLE",
+  "input_file_id": "file-fiction-input",
+  "object": "batch",
+  "output_file_id": "file-fiction-output",
+  "status": "expired"
+}

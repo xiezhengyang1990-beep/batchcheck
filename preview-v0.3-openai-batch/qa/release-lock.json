@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "files": {
+    "LICENSE": "bb5e0128050c349695ead59646679a093f77e540b17791958a629c2477aed97f",
+    "README.md": "484f321a45e169cdb4a813a305bbf54c245884c9fed61efb17de13fe2ae2cbb4",
+    "docs/record-source-at-download.md": "2bd53b9f268a94af30bfe7d4d19378211b18e0b857c9a764f68f2b1ecd1179fa",
+    "examples/checked/batch.json": "ebeb4e4cdf7fcc41c8399799afe1c470370b79fb7b01995ba20594ff27db4969",
+    "examples/checked/download-manifest.json": "7d8173b2e645321083f7bb0751cc03b472b12a8fe330cfd2aea6dc9c330ca9a7",
+    "examples/checked/raw/errors.jsonl": "aa66b8044078411aaa353000c1900373c92cfbd348b8d2914b653e542da94682",
+    "examples/checked/raw/outputs.jsonl": "a77cabcab13d18b84ebe1cf0040551f9db1b592e01e28e41de090dabe7be357b",
+    "examples/checked/raw/requests.jsonl": "d3ec9d6498b90a91d839a94c8defdf8a79405b549b643967d677dd77115521e7",
+    "examples/unbound/batch_snapshot.json": "ccbdc8722dddecb659913e593df979bfce12d262de3ef876abf94c1841a5ec06",
+    "examples/unbound/error.jsonl": "a285a0b539865117f6b19c3c31dd5814c5ed9321a84540fc33df95006cc9a898",
+    "examples/unbound/output.jsonl": "8a004e957fd5c09f09fad4da35e189019411975986ad834b7a3b5a7a2d6cb614",
+    "openai_batch_folder_to_csv.py": "36eb2eb8230be3ccd422438f1d9ff684d7d543e44158a8b07234348cdb221bdc",
+    "preview_unbound_files.py": "d195a88947ebdc0320fa7c809fcc625410df3c994dd0a49fb659f7d82898f79b",
+    "qa/README.md": "2f5320636095b5fa0a4f38eaf8e0d9acadac736ae94e6352b0b89afb8d15419a",
+    "qa/build_demo.py": "719254968331ea66573019cd192e6f35123463005590f353304a6b503f628d73",
+    "qa/build_release.py": "9f529a22bd912114616142f8ec8d10020e02672924510aca42b611822dd6a9c3",
+    "qa/fixtures/folder-preview.json": "b749426fdfe29e4506b92663552f6eccd16d0ed7ba416804280f2020e1e40883",
+    "qa/smoke.py": "95a9243415ae4fcdd622b3fad1dfd56a9d3c34aae8318e3b5419c1c3115b785d"
+  },
+  "generated_demo_sha256": "19561e585eb4845eb6d9d222285b0023e10f0c11764b5912c7785ac85c694fdb"
+}

@@ -1,0 +1,57 @@
+{
+  "mode": "UNCONFIRMED_FILE_PREVIEW",
+  "source_status": "UNCONFIRMED",
+  "joined_to_target_batch": false,
+  "retry_advice": false,
+  "files_written": 0,
+  "files": [
+    {
+      "role": "output",
+      "file_number_within_role": 1,
+      "expected_name": "output.jsonl",
+      "zero_bytes": false,
+      "status": "SCANNED",
+      "rows_seen": 2,
+      "shape_counts": {
+        "request_shape_rows": 0,
+        "completed_shape_rows": 1,
+        "error_shape_rows": 0,
+        "explicit_batch_expired_rows": 0,
+        "malformed_rows": 0,
+        "unclassified_rows": 1
+      },
+      "within_this_file_only": {
+        "identical_repeat_rows": 0,
+        "same_id_conflict_groups": 0,
+        "rows_in_conflict_groups": 0
+      }
+    },
+    {
+      "role": "error",
+      "file_number_within_role": 1,
+      "expected_name": "error.jsonl",
+      "zero_bytes": false,
+      "status": "SCANNED",
+      "rows_seen": 2,
+      "shape_counts": {
+        "request_shape_rows": 0,
+        "completed_shape_rows": 0,
+        "error_shape_rows": 1,
+        "explicit_batch_expired_rows": 1,
+        "malformed_rows": 0,
+        "unclassified_rows": 1
+      },
+      "within_this_file_only": {
+        "identical_repeat_rows": 0,
+        "same_id_conflict_groups": 0,
+        "rows_in_conflict_groups": 0
+      }
+    }
+  ],
+  "notes": [
+    "Counts describe row shapes in each supplied file, not unique jobs, verified results, a batch or its completeness.",
+    "Repeat and conflict counts are within one file and may overlap shape counts; expiry rows are a subset of error rows.",
+    "A file from the wrong batch can have the same counts. This preview cannot elevate source status, check bills or recommend resubmission.",
+    "Missing means the expected filename is absent. A zero-byte file is present, but has no rows. Neither proves batch completeness."
+  ]
+}

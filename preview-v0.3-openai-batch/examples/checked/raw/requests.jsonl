@@ -1,0 +1,3 @@
+{"body": {"input": "Fictional exercise only.", "model": "fictional-model"}, "custom_id": "fictional-amber", "method": "POST", "url": "/v1/responses"}
+{"body": {"input": "Fictional exercise only.", "model": "fictional-model"}, "custom_id": "fictional-reed", "method": "POST", "url": "/v1/responses"}
+{"body": {"input": "Fictional exercise only.", "model": "fictional-model"}, "custom_id": "fictional-moss", "method": "POST", "url": "/v1/responses"}
