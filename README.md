@@ -1,5 +1,19 @@
 # BatchCheck | offline batch reconciliation
 
+Compare your request list with your attempt log. Keep visible successes for review, flag missing records, and leave the manual retry-review list empty when the batch has no independent receipt. Batch Check runs locally and never reruns jobs.
+
+**Try the fictional batch** from an empty folder (Git and Python 3.11+, no account or Python packages needed):
+
+```sh
+git clone --depth 1 --branch v0.2 https://github.com/xiezhengyang1990-beep/batchcheck.git && python3 -B batchcheck/quickstart.py
+```
+
+[Quick tutorial: try the example, then use your own CSVs](docs/quick-tutorial.md)
+
+![Fictional batch: amber has one reported success to keep for review; moss has no attempt record. Without an independent receipt, the batch is on hold and the manual retry-review list is empty.](docs/assets/batchcheck-before-after.png)
+
+---
+
 **BatchCheck does not read raw Apify exports directly.** Convert your requested items and attempt history to one of the two documented formats. You can inspect the resulting rows without a receipt. Formal retry review additionally requires a signed terminal receipt and a trusted root provisioned **independently of those exports**. No account, connector, Internet, download, execution or retry is part of this program.
 
 BatchCheck distinguishes a successful empty result from missing evidence, and safely holds truncated, conflicting, wrong-source or wrong-batch data. Released under the [MIT License](LICENSE).
