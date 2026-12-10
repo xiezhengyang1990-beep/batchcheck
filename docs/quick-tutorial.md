@@ -31,6 +31,11 @@ python3 -B batchcheck.py --format csv --batch fiction-batch-002 --source fiction
 
 With these files, preflight exits **2** for the missing attempt. For inputs that pass its local checks, it can exit **0**; that doesn't verify a receipt. The second command prints JSON and exits **2** because there is no receipt. The sample seal is just an ID.
 
-Next, replace the two CSVs with your normalized data and update `--batch` and `--source`. Preserve the original request IDs and references, not redirected URLs. Start with preflight. See the [CSV format](https://github.com/xiezhengyang1990-beep/batchcheck/blob/v0.2/README.md#input-formats-and-receipt).
+Next, replace the two CSVs with your normalized data and update `--batch` and `--source`. Start with preflight. See the [CSV format](https://github.com/xiezhengyang1990-beep/batchcheck/blob/v0.2/README.md#input-formats-and-receipt).
 
-Batch Check runs offline. It doesn't ingest raw Apify exports, prove your original log was complete, or run any retries.
+- Use the same `item_id` and stable `input_ref` (such as `ref-a`) in both CSVs. For URL jobs, tie this ID to the original request URL, not the redirect. Do not put a full URL into `input_ref`.
+- Keep the true attempt order for each item: `sequence` starts at 1. If you only have attempt 2, keep it as 2 and look for attempt 1. Preflight stays HOLD (ATTEMPT_SEQUENCE_GAP). Do not invent a row or renumber the export.
+- A missing attempt row means the export did not show one. It does not mean the job never ran.
+- If you downloaded the CSV starter ZIP, follow its included README. It uses `blank/` and `example/` paths; the commands above use `local-input/` in the repository checkout.
+
+Batch Check runs offline. It doesn't ingest raw Apify exports, prove your original log was complete, or run any retries. Without an independent receipt, do not use the report as a reason to resubmit any job.
