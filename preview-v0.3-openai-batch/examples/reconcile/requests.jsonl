@@ -1,0 +1,5 @@
+{"custom_id":"example-a","method":"POST","url":"/v1/responses","body":{"input":"Fictional example."}}
+{"custom_id":"example-b","method":"POST","url":"/v1/responses","body":{"input":"Fictional example."}}
+{"custom_id":"example-c","method":"POST","url":"/v1/responses","body":{"input":"Fictional example."}}
+{"custom_id":"example-d","method":"POST","url":"/v1/responses","body":{"input":"Fictional example."}}
+{"custom_id":"example-e","method":"POST","url":"/v1/responses","body":{"input":"Fictional example."}}

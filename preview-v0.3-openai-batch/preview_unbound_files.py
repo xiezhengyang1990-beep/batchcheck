@@ -49,7 +49,7 @@ def finite(raw):
     return value
 
 
-def read_selected(path, dir_fd=None):
+def read_selected(path, dir_fd=None, *, snapshot=None):
     if any(not hasattr(os, attr) for attr in ("O_NOFOLLOW", "O_NONBLOCK")):
         raise Unreadable("SAFE_FILE_READ_UNAVAILABLE")
     try:
@@ -58,12 +58,20 @@ def read_selected(path, dir_fd=None):
             info = os.fstat(f)
             if not stat.S_ISREG(info.st_mode):
                 raise Unreadable("NOT_A_REGULAR_FILE")
-            if dir_fd is not None and info.st_nlink != 1:
+            if (dir_fd is not None or snapshot is not None) and info.st_nlink != 1:
                 raise Unreadable("LINKED_FILE_REFUSED")
             with os.fdopen(f, "rb", closefd=False) as stream:
                 data = stream.read(MAX_BYTES + 1)
+            if snapshot is not None and len(data) <= MAX_BYTES:
+                if file_stamp(os.fstat(f)) != file_stamp(info) or len(data) != info.st_size:
+                    raise Unreadable("FILE_CHANGED_DURING_COMPARISON")
+                snapshot["file_identity"] = (info.st_dev, info.st_ino)
         finally:
             os.close(f)
+    except NotImplementedError:
+        if snapshot is None:
+            raise
+        raise Unreadable("SAFE_FILE_READ_UNAVAILABLE") from None
     except FileNotFoundError:
         # Folder mode has fixed basenames so a missing result is not an unreadable path.
         raise Unreadable("MISSING_FILE" if dir_fd is not None else "FILE_UNREADABLE_OR_LINK") from None
@@ -258,27 +266,48 @@ def chat_response_signal(role, row):
     return next(iter(labels)) if len(labels) == 1 else CHAT_CONFLICT
 
 
-def file_report(role, number, path, dir_fd=None, include_signals=False, include_chat=False):
+def file_report(role, number, path, dir_fd=None, include_signals=False, include_chat=False,
+                *, comparison_state=None):
     index = {"role": role, "file_number_within_role": number}
     if dir_fd is not None:
         index["expected_name"] = path  # Fixed program-owned basename, never a user path.
     try:
-        lines = read_selected(path, dir_fd)
+        lines = read_selected(path, dir_fd, snapshot=comparison_state)
     except Unreadable as e:
         status = "MISSING" if str(e) == "MISSING_FILE" else "UNAVAILABLE"
         return {**index, "status": status, "reason": str(e)}
     if dir_fd is not None:
         index["zero_bytes"] = not lines  # Only an actual empty file produces zero lines.
-    return report_from_lines(role, index, lines, include_signals, include_chat)
+    return report_from_lines(role, index, lines, include_signals, include_chat,
+                             comparison_state=comparison_state)
 
 
-def report_from_lines(role, index, lines, include_signals, include_chat=False):
+def comparison_envelope(role, row):
+    if role == "input":
+        url = row.get("url")
+        return (row.get("method") == "POST" and isinstance(url, str) and url.startswith("/v1/")
+                and len(url) > 4 and isinstance(row.get("body"), dict)
+                and "response" not in row and "error" not in row)
+    if "response" not in row or "error" not in row or {"method", "url", "body"} & row.keys():
+        return False
+    response, error = row["response"], row["error"]
+    if isinstance(response, dict) and error is None:
+        status = response.get("status_code")
+        return type(status) is int and 100 <= status <= 599
+    return (response is None and isinstance(error, dict)
+            and isinstance(error.get("code"), str) and bool(error["code"].strip()))
+
+
+def report_from_lines(role, index, lines, include_signals, include_chat=False, *, comparison_state=None):
     bins = dict.fromkeys(("request_shape_rows", "completed_shape_rows", "error_shape_rows",
                          "explicit_batch_expired_rows", "malformed_rows", "unclassified_rows"), 0)
     signal_counts = dict.fromkeys(SIGNAL_BUCKETS, 0) if include_signals and role != "input" else None
     signal_expiry = 0
     chat_counts = dict.fromkeys(CHAT_SIGNAL_BUCKETS, 0) if include_chat and role != "input" else None
     same = defaultdict(lambda: defaultdict(int))
+    # BEGIN live comparison only
+    unsuitable = 0
+    # END live comparison only
     for line in lines:
         try:
             row = json.loads(line.decode("utf-8"), object_pairs_hook=unique,
@@ -301,10 +330,20 @@ def report_from_lines(role, index, lines, include_signals, include_chat=False):
             signal, signal_expired = response_signal(role, row)
             signal_counts[signal] += 1
             signal_expiry += signal_expired
+        # BEGIN live comparison only
+        if comparison_state is not None and not comparison_envelope(role, row):
+            unsuitable += 1
+        # END live comparison only
         same[cid][fingerprint] += 1
         key, explicit_expiry = shape(role, row)
         bins[key] += 1
         bins["explicit_batch_expired_rows"] += explicit_expiry
+    # BEGIN live comparison only
+    if comparison_state is not None:
+        comparison_state["invalid_rows"] = unsuitable + bins["malformed_rows"]
+        if not comparison_state["invalid_rows"]:
+            comparison_state["counts"] = {cid: sum(parts.values()) for cid, parts in same.items()}
+    # END live comparison only
     repeated = sum(n - 1 for snapshots in same.values() for n in snapshots.values())
     clashes = [snapshots for snapshots in same.values() if len(snapshots) > 1]
     result = {**index, "status": "SCANNED", "rows_seen": len(lines), "shape_counts": bins,
@@ -319,6 +358,38 @@ def report_from_lines(role, index, lines, include_signals, include_chat=False):
     if chat_counts is not None:
         result["chat_signals"] = {"schema_version": 1, "exclusive_row_counts": chat_counts}
     return result
+
+
+def compare_local_ids(states, reports):
+    result_roles = {r["role"] for r in reports} - {"input"}
+    omitted = [role for role in ("output", "error") if role not in result_roles]
+    unconfirmed = {
+        "scope": "SELECTED_LOCAL_FILES_ONLY",
+        "not_supplied": omitted,
+        "note": "These counts neither confirm batch origin or completeness nor authorize retry."
+    }
+    unavailable = [r["role"] for r in reports if r["status"] != "SCANNED"]
+    invalid = {r["role"]: states[r["role"]]["invalid_rows"] for r in reports
+               if r["role"] not in unavailable and states[r["role"]]["invalid_rows"]}
+    if unavailable or invalid:
+        return {**unconfirmed, "status": "NOT_COMPARED", "reason": "FILE_UNAVAILABLE_OR_INVALID_ROWS",
+                "unavailable_roles": unavailable, "invalid_rows_by_role": invalid}
+    if len({state["file_identity"] for state in states.values()}) != len(states):
+        return {**unconfirmed, "status": "NOT_COMPARED", "reason": "SAME_FILE_IN_MULTIPLE_ROLES"}
+    if not states["input"]["counts"]:
+        return {**unconfirmed, "status": "NOT_COMPARED", "reason": "EMPTY_REQUEST_FILE"}
+    request = states["input"]["counts"]
+    output = states["output"]["counts"] if "output" in result_roles else {}
+    error = states["error"]["counts"] if "error" in result_roles else {}
+    observed = output.keys() | error.keys()
+    return {**unconfirmed, "status": "LOCAL_IDS_COMPARED",
+            "distinct_request_ids": len(request),
+            "request_ids_observed": len(request.keys() & observed),
+            "request_ids_not_observed": len(request.keys() - observed),
+            "observed_ids_not_in_request_file": len(observed - request.keys()),
+            "ids_observed_in_both_result_files": len(output.keys() & error.keys()) if not omitted else None,
+            "repeated_ids_by_role": {role: sum(count > 1 for count in state["counts"].values())
+                                     for role, state in states.items()}}
 
 
 class LargeScanStopped(Exception):
@@ -775,6 +846,31 @@ def summarize_text(result):
             if presence:
                 lines.append(f"    {presence}")
         lines.append("The numbers compare physical rows, not matched jobs. Even a match does not prove source, valid rows, or completeness.")
+    # BEGIN live comparison only
+    comparison = result.get("local_request_id_comparison")
+    if comparison is not None:
+        omitted = ", ".join(comparison["not_supplied"])
+        if omitted:
+            lines.append(f"Result file not supplied: {omitted}. Its rows are unknown.")
+        if comparison["status"] == "NOT_COMPARED":
+            reason = {
+                "FILE_UNAVAILABLE_OR_INVALID_ROWS": "a file could not be read safely or had rows without a clear file role and ID",
+                "SAME_FILE_IN_MULTIPLE_ROLES": "the same local file was selected for more than one role",
+                "EMPTY_REQUEST_FILE": "the request file has no rows",
+            }[comparison["reason"]]
+            lines.append(f"Local request ID comparison not shown: {reason}. No partial match counts are shown.")
+        else:
+            c = comparison
+            lines.append(f"Local request IDs: {c['distinct_request_ids']} distinct in the request file; "
+                         f"{c['request_ids_observed']} seen in supplied results; "
+                         f"{c['request_ids_not_observed']} not seen in supplied results.")
+            lines.append(f"Distinct result IDs not in the request file: {c['observed_ids_not_in_request_file']}.")
+            if not omitted:
+                lines.append(f"Distinct IDs in both result files: {c['ids_observed_in_both_result_files']}.")
+            repeated = ", ".join(f"{role} {count}" for role, count in c["repeated_ids_by_role"].items())
+            lines.append(f"Distinct IDs repeated inside each supplied file: {repeated}.")
+            lines.append("A matching ID does not prove file origin, job success, or batch completeness.")
+    # END live comparison only
     lines.append("Source unconfirmed. No files written. Do not resubmit based on this preview.")
     return "\n".join(lines)
 
@@ -786,7 +882,8 @@ class PreviewArgumentParser(argparse.ArgumentParser):
         text_mode = "--format=text" in argv or any(argv[i:i+2] == ["--format", "text"] for i in range(len(argv)))
         large_mode = any(arg == "--large-file" or arg.startswith("--large-file=") for arg in argv)
         chat_mode = any(arg == "--chat-signals" or arg.startswith("--chat-signals=") for arg in argv)
-        if ((signal_mode or text_mode or large_mode or chat_mode) and
+        compare_mode = any(arg == "--compare-request-ids" or arg.startswith("--compare-request-ids=") for arg in argv)
+        if ((signal_mode or text_mode or large_mode or chat_mode or compare_mode) and
              (message.startswith("unrecognized arguments:") or "ignored explicit argument" in message)
                 or message.startswith("argument --format:")):
             # argparse may echo unknown argument values, including private paths.
@@ -810,7 +907,14 @@ def main():
     # The preview option is documented in the README; keep the legacy help/usage stable.
     p.add_argument("--large-file", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--chat-signals", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--compare-request-ids", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
+    if a.compare_request_ids and (
+        a.folder is not None or a.large_file or len(a.input) != 1
+        or not (a.output or a.error) or len(a.output) > 1 or len(a.error) > 1
+    ):
+        p.error("--compare-request-ids needs one --input and one --output and/or one --error, without --folder or --large-file")
+    states = {role: {} for role in ROLES if getattr(a, role)} if a.compare_request_ids else {}
     if a.chat_signals and a.input:
         p.error("--chat-signals only reads result files; omit --input")
     if a.batch_metadata is not None and a.folder is None:
@@ -826,7 +930,8 @@ def main():
         if not 1 <= n <= MAX_FILES:
             p.error(f"supply --folder or 1 to {MAX_FILES} local files")
         scan_file = large_file_report if a.large_file else file_report
-        reports = [scan_file(role, i, path, include_signals=a.response_signals, include_chat=a.chat_signals)
+        reports = [scan_file(role, i, path, include_signals=a.response_signals, include_chat=a.chat_signals,
+                             **({"comparison_state": states[role]} if a.compare_request_ids else {}))
                    for role in ROLES for i, path in enumerate(getattr(a, role), 1)]
     result = {
         "mode": "UNCONFIRMED_FILE_PREVIEW",
@@ -868,8 +973,12 @@ def main():
     if a.batch_metadata is not None:
         result["batch_metadata_comparison"] = metadata_comparison(a.batch_metadata, reports)
         bad_metadata = result["batch_metadata_comparison"]["status"] == "UNAVAILABLE"
+    comparison_failed = False
+    if a.compare_request_ids:
+        result["local_request_id_comparison"] = compare_local_ids(states, reports)
+        comparison_failed = result["local_request_id_comparison"]["status"] == "NOT_COMPARED"
     print(summarize_text(result) if a.format == "text" else json.dumps(result, indent=2))
-    return 2 if unavailable or missing_all or bad_metadata else 0
+    return 2 if unavailable or missing_all or bad_metadata or comparison_failed else 0
 
 
 if __name__ == "__main__":

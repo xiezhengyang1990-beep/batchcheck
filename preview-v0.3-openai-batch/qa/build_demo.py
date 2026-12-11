@@ -42,10 +42,30 @@ allowed = {
 }
 passive = [n for n in module.body if name(n) in allowed]
 assert {name(n) for n in passive} == allowed
+def demo_source(node):
+    text = original_span(node.lineno, node.end_lineno)
+    if name(node) not in ("report_from_lines", "summarize_text"):
+        return text
+    chunks = text.splitlines(keepends=True)
+    keep, omitted, private = [], 0, False
+    for line in chunks:
+        if line.strip() == "# BEGIN live comparison only":
+            assert not private
+            private = True
+            omitted += 1
+        elif line.strip() == "# END live comparison only":
+            assert private
+            private = False
+        elif not private:
+            keep.append(line)
+    assert not private and omitted == (3 if name(node) == "report_from_lines" else 1)
+    return "".join(keep).replace(", *, comparison_state=None", "") if name(node) == "report_from_lines" else "".join(keep)
+
+
 core = [
     '"""Pure in-memory preview logic extracted from the pinned Batch Check source. No file entry points."""\n'
     'from collections import defaultdict\nimport hashlib\nimport json\nimport math\n',
-    *(original_span(n.lineno,n.end_lineno) for n in passive),
+    *(demo_source(n) for n in passive),
     split_body("read_selected", lambda s: isinstance(s,ast.If) and ast.unparse(s.test) == "len(data) > MAX_BYTES",
                "def lines_from_bytes(data)"),
     split_body("load_reported_metadata", lambda s:isinstance(s,ast.Try)

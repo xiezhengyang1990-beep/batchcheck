@@ -111,6 +111,81 @@ def flags(folder):
             "--response-signals", "--format", "text")
 
 
+def local_id_checks(area, cwd):
+    hide = "SYNTHETIC_PRIVATE_VALUE"
+    keys = [f"{hide}-{i}" for i in range(7)]
+    def request(i):
+        return {"custom_id":keys[i], "method":"POST", "url":"/v1/chat/completions", "body":{"prompt":hide}}
+    def output(i):
+        return {"custom_id":keys[i], "response":{"status_code":200,"body":{"text":hide}}, "error":None}
+    def error(i):
+        return {"custom_id":keys[i], "response":None, "error":{"code":"batch_expired","message":hide}}
+    def jsonl(*rows):
+        return b"".join(json.dumps(row).encode()+b"\n" for row in rows)
+    files = create_case(area, f"{hide} folder", {
+        "saved input.jsonl":jsonl(request(0),request(1),request(2),request(3),request(0)),
+        "saved output.jsonl":jsonl(output(2),output(0),output(4),output(4)),
+        "saved error.jsonl":jsonl(error(2),error(1),error(5)),
+        "empty.jsonl":b"",
+        "bad.jsonl":jsonl(output(0),{"custom_id":keys[3]}),
+        "malformed.jsonl":jsonl(output(0))+b'{broken\n',
+    })
+    inp, out, err = (files / f"saved {role}.jsonl" for role in ("input","output","error"))
+    orig = tree(files)
+    flag = "--compare-request-ids"
+    field = "local_request_id_comparison"
+    args = ("--input",inp,"--output",out,"--error",err)
+    def run_compare(*options, expect=0):
+        raw, result = preview_json(flag,*options,cwd=cwd,expect=expect)
+        check(hide.encode() not in raw and os.fsencode(files) not in raw, "comparison leaked source values")
+        return result[field]
+    c = run_compare(*args)
+    keys_to_counts = {"distinct_request_ids":4, "request_ids_observed":3, "request_ids_not_observed":1,
+                      "observed_ids_not_in_request_file":2, "ids_observed_in_both_result_files":1}
+    check(c["status"]=="LOCAL_IDS_COMPARED" and not c["not_supplied"]
+          and all(c[k]==v for k,v in keys_to_counts.items())
+          and c["repeated_ids_by_role"]=={"input":1,"output":1,"error":0}, "overlap/repeat count drift")
+    c = run_compare(*args[:4])
+    check(c["not_supplied"]==["error"] and c["request_ids_not_observed"]==2
+          and c["ids_observed_in_both_result_files"] is None, "omission presented as a zero-overlap fact")
+    c = run_compare("--input",inp,"--error",err)
+    check(c["not_supplied"]==["output"] and c["request_ids_observed"]==2, "error-only comparison drift")
+    c = run_compare("--input",inp,"--output",files/"empty.jsonl","--error",err)
+    check(c["not_supplied"]==[] and c["ids_observed_in_both_result_files"]==0, "explicit empty treated as omitted")
+    for other, role, why in (
+        (files/"missing.jsonl","error","FILE_UNAVAILABLE_OR_INVALID_ROWS"),
+        (files/"bad.jsonl","error","FILE_UNAVAILABLE_OR_INVALID_ROWS"),
+        (files/"malformed.jsonl","error","FILE_UNAVAILABLE_OR_INVALID_ROWS"),
+        (out,"error","SAME_FILE_IN_MULTIPLE_ROLES"),
+        (files/"empty.jsonl","input","EMPTY_REQUEST_FILE"),
+        (out,"input","FILE_UNAVAILABLE_OR_INVALID_ROWS"),
+    ):
+        options = list(args)
+        options[options.index("--"+role)+1] = other
+        c = run_compare(*options,expect=2)
+        check(c["status"]=="NOT_COMPARED" and c["reason"]==why and not c.keys() & keys_to_counts.keys(),
+              "unsafe or unsuitable input produced partial match counts")
+    # Matching totals can hide unrelated IDs, repeated IDs, and request IDs not observed.
+    same_count = files/"same-count.jsonl"
+    same_count.write_bytes(jsonl(output(0),output(0),output(1),output(6),output(4)))
+    c = run_compare("--input",inp,"--output",same_count)
+    check(c["request_ids_not_observed"]==2 and c["observed_ids_not_in_request_file"]==2
+          and c["repeated_ids_by_role"]["output"]==1, "same raw file length mistaken for matched IDs")
+    stdout,stderr = call(PREVIEW,flag,*args,"--format","text",cwd=cwd)
+    check(not stderr and b"3 seen in supplied results; 1 not seen" in stdout and hide.encode() not in stdout,
+          "comparison text is misleading or leaks private values")
+    stdout,stderr = call(PREVIEW,flag,*args[:4],"--format","text",cwd=cwd)
+    check(not stderr and b"not supplied: error. Its rows are unknown." in stdout
+          and b"in both result files:" not in stdout, "text hides missing scope")
+    for switches in (("--large-file",),("--folder", files),("--output",out),("--unknown",hide)):
+        stdout,stderr = call(PREVIEW,flag,*args,*switches,cwd=cwd,expect=2)
+        check(not stdout and hide.encode() not in stderr, "bad comparison arguments leaked a value")
+    plain, data = preview_json(*args,cwd=cwd)
+    check(field not in data and hide.encode() not in plain, "comparison did not require opt-in")
+    after = tree(files)
+    check({k:after[k] for k in orig}==orig, "comparison changed its selected files")
+
+
 def run():
     check(not sys.argv[1:], "run qa/smoke.py without arguments; it uses bundled synthetic fixtures")
     check(sys.version_info >= (3,11), "Python 3.11+ is required")
@@ -142,7 +217,7 @@ def run():
 
         default, normal = preview_json("--folder", both, cwd=cwd)
         check([f["rows_seen"] for f in normal["files"]] == [2,2], "ordinary result folder did not describe both roles")
-        print("PASS 1/9: ordinary result folder")
+        print("PASS 1/10: ordinary result folder")
         _, single = preview_json("--folder", one, cwd=cwd)
         check([f["status"] for f in single["files"]] == ["SCANNED","MISSING"], "one missing result file was misreported")
         _, missing = preview_json("--folder", none, cwd=cwd, expect=2)
@@ -150,7 +225,7 @@ def run():
         missing_text, no_stderr = call(PREVIEW, "--folder", none, "--format", "text", cwd=cwd, expect=2)
         check(not no_stderr and missing_text.splitlines()[0].startswith(b"No result files were found here."),
               "missing-files next step not shown")
-        print("PASS 2/9: one or both files missing, with correct exit codes")
+        print("PASS 2/10: one or both files missing, with correct exit codes")
 
         _, valid_match = preview_json("--folder", match, "--batch-metadata", match/"batch_snapshot.json", cwd=cwd)
         _, wrong_match = preview_json("--folder", wrong, "--batch-metadata", wrong/"batch_snapshot.json", cwd=cwd)
@@ -162,7 +237,7 @@ def run():
         text, notes = call(PREVIEW, *flags(wrong), cwd=cwd)
         check(not notes and b"matching counts prove neither" in text and text.endswith(FOOTER),
               "same numbers must not silently imply same batch")
-        print("PASS 3/9: matching counts on unrelated data do not establish source")
+        print("PASS 3/10: matching counts on unrelated data do not establish source")
 
         explicit, signal = preview_json("--folder", both, "--response-signals", cwd=cwd)
         out, err=[f["response_signals"]["exclusive_row_counts"] for f in signal["files"]]
@@ -175,14 +250,14 @@ def run():
         strict_out, strict_err = call(STRICT, "--folder", strict_input, "--out-dir", want_csv, cwd=cwd, expect=2)
         check(not strict_out and b"download-manifest.json" in strict_err and not want_csv.exists(),
               "strict missing-manifest case did not reject without output")
-        print("PASS 4/9: HTTP and incomplete are not successes; strict missing manifest writes nothing")
+        print("PASS 4/10: HTTP and incomplete are not successes; strict missing manifest writes nothing")
 
         explicit_json, _ = preview_json("--folder", both, "--format", "json", cwd=cwd)
         # Normalize only OS newline convention. Any JSON key/value/order/space drift should be reviewed.
         pinned = GOLDEN.read_bytes().replace(b"\r\n",b"\n")
         check(default.replace(b"\r\n",b"\n")==explicit_json.replace(b"\r\n",b"\n")==pinned,
               "default or explicit JSON changed against the frozen compatibility fixture")
-        print("PASS 5/9: legacy and explicit JSON match the public-safe compatibility sample")
+        print("PASS 5/10: legacy and explicit JSON match the public-safe compatibility sample")
 
         new_demo = download/DEMO.name
         with zipfile.ZipFile(new_demo) as archive:
@@ -198,7 +273,7 @@ def run():
         check(not ignored_out and b"accepts no arguments" in ignored_err and str(wrong).encode() not in ignored_err,
               "demo must reject caller paths without exposing them")
         check(tree(area)==before, "an entry point changed a synthetic input or created a runtime file")
-        print("PASS 6/9: single-file demo matched CLI and rejected external input")
+        print("PASS 6/10: single-file demo matched CLI and rejected external input")
 
         # Generate the larger fixture in our temporary folder, never in the source or shipped demo.
         saved = json.loads(samples["batch_snapshot.json"])
@@ -220,7 +295,7 @@ def run():
         check(observed["rows_seen"] == 5000 and observed["large_file_scan"]["read_bytes"] == 12_000_000 and
               opt_in["large_file_preview"]["batch_completeness"] == "NOT_ASSESSED",
               "explicit large-file mode did not scan 12MB without claiming batch completeness")
-        print("PASS 7/9: default refuses 12MB; explicit large-file preview scans 5,000 lines")
+        print("PASS 7/10: default refuses 12MB; explicit large-file preview scans 5,000 lines")
 
         mixed_args = ("--large-file", "--folder", mixed, "--batch-metadata", mixed/"batch_snapshot.json")
         _, view = preview_json(*mixed_args, cwd=cwd, expect=2)
@@ -243,7 +318,7 @@ def run():
               b"Error: reported 2 failed; local row count unavailable." in rendered and rendered.endswith(FOOTER),
               "text did not explain usable role and withheld incomplete role separately")
         check(tree(area) == large_before, "large-file preview changed an input or wrote an output file")
-        print("PASS 8/9: limited role withholds all local counts; other role and metadata stay separate")
+        print("PASS 8/10: limited role withholds all local counts; other role and metadata stay separate")
 
         # Both sets of counts may describe a line; never sum the two views. Only the Chat keys are additive.
         chat_args = ("--folder", CHAT_EXAMPLES, "--response-signals")
@@ -271,8 +346,10 @@ def run():
         check(b"FICTION_" not in chat_text + chat_stdout and os.fsencode(ROOT) not in chat_text + chat_stdout,
               "Chat preview exposed synthetic request, refusal, tool details, or a path")
         check(tree(area) == large_before, "Chat preview created a runtime output")
-        print("PASS 9/9: Chat counts one result line, keeps HTTP separate, and does not expose or execute payloads")
-    print("9/9 checks passed; no network, account, installs, or test leftovers.")
+        print("PASS 9/10: Chat counts one result line, keeps HTTP separate, and does not expose or execute payloads")
+        local_id_checks(area, cwd)
+        print("PASS 10/10: local request coverage and refusal to compare incomplete or unsuitable files")
+    print("10/10 checks passed; no network, account, installs, or test leftovers.")
 
 
 if __name__ == "__main__":

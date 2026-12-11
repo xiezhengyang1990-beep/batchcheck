@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = "BatchCheck-v0.3-openai-batch-preview.2.zip"
+TARGET = "BatchCheck-reconciliation-only-candidate.zip"
 LOCK = "qa/release-lock.json"
 DEMO = "BatchCheck-v0.3-demo.pyz"
 SOURCE_FILES = (
@@ -19,6 +19,7 @@ SOURCE_FILES = (
     "examples/checked/raw/errors.jsonl", "examples/checked/raw/outputs.jsonl", "examples/checked/raw/requests.jsonl",
     "examples/unbound/batch_snapshot.json", "examples/unbound/error.jsonl", "examples/unbound/output.jsonl",
     "examples/chat/error.jsonl", "examples/chat/output.jsonl",
+    "examples/reconcile/requests.jsonl", "examples/reconcile/batch_output.jsonl", "examples/reconcile/batch_error.jsonl",
     "openai_batch_folder_to_csv.py", "preview_unbound_files.py",
     "qa/README.md", "qa/build_demo.py", "qa/build_release.py", "qa/fixtures/folder-preview.json", "qa/smoke.py",
 )

@@ -6,7 +6,7 @@ From this v0.3 source-and-demo snapshot, run:
 python3 -B qa/smoke.py
 ```
 
-Expect nine PASS lines and exit 0 (exit 1 means a check failed). Tested with Linux Python 3.12
+Expect ten PASS lines and exit 0 (exit 1 means a check failed). Tested with Linux Python 3.12
 and 3.13. Python 3.11 syntax was checked but not tested in that runtime. Safe POSIX directory
 reads are required; other platforms were not verified. No Git checkout, installs, account, root,
 API, or network is required. Only the test's own temporary fixtures are created and removed.
@@ -54,3 +54,5 @@ retain the original error message.
 The ZIP is intended for a separate review before publication: MIT, these source files, documentation,
 fixed synthetic samples, and offline QA. Do not add real input/output records, receipts, credentials,
 local paths, or the private build and verification logs.
+
+The local request-ID check covers reordered files, omissions, overlaps, repeated IDs, unrelated IDs, missing paths, and refusals without partial comparison counts.
