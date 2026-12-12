@@ -6,22 +6,17 @@ In this fictional OpenAI Batch, one output ID repeats and one isn't in the reque
 
 BatchCheck compares local files, not your account. It never reruns jobs. [Skip to stable v0.2 for CSV and JSONL logs](#stable-v02).
 
-## OpenAI Batch JSONL · v0.3 technical preview
+## OpenAI Batch JSONL · v0.3 technical preview 4
 
-[Download the preview ZIP](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.3/BatchCheck-v0.3-openai-batch-preview.3.zip) and unzip it. Open a terminal in the folder containing `preview_unbound_files.py`. Run this example on Linux with Python 3.11–3.13. No API key or extra packages needed.
+[Download BatchCheck-v0.3-preview.4.zip](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.4/BatchCheck-v0.3-preview.4.zip). On Linux with Python 3.12 or 3.13, run the fictional example from your download folder without extracting:
 
 ```sh
-python3 -I -B preview_unbound_files.py \
-  --compare-request-ids \
-  --input examples/reconcile/requests.jsonl \
-  --output examples/reconcile/batch_output.jsonl \
-  --error examples/reconcile/batch_error.jsonl \
-  --format text
+python3 -I -B BatchCheck-v0.3-preview.4.zip
 ```
 
-Look for **3 seen in supplied results; 2 not seen in supplied results**. The preview counts distinct IDs without printing them. A match doesn't prove success, and an absent ID doesn't mean you should retry.
+Expect **5 distinct requests, 3 seen, 2 not seen**. The example does not open your own files or rerun jobs. Tested on Linux x86_64 with Python 3.12.16 and 3.13.5; macOS and Windows were not tested.
 
-[Check your own saved requests and results](https://github.com/xiezhengyang1990-beep/batchcheck/blob/v0.3-preview.3/preview-v0.3-openai-batch/README.md#compare-saved-request-ids-opt-in) · [Only have the result files?](https://github.com/xiezhengyang1990-beep/batchcheck/blob/v0.3-preview.3/preview-v0.3-openai-batch/README.md#1-ordinary-export-preview-what-you-have)
+**Use your own files (verified on Linux with Python 3.12 and 3.13):** Extract the ZIP and open its `README.md`. See **Compare saved request IDs (opt-in)** if you have the original request JSONL, or **1. Ordinary export: preview what you have** if you only have result files. Preview 4 cannot open your own saved files on native Windows; it requires Unix safe-file features. Matching IDs does not prove success.
 
 ## Stable v0.2
 
