@@ -1,12 +1,31 @@
 # BatchCheck | offline batch reconciliation
 
-Compare your request list with your attempt log. Keep visible successes for review, flag missing records, and leave the manual retry-review list empty when the batch has no independent receipt. Batch Check runs locally and never reruns jobs.
+**5 requests. 5 result lines. Only 3 request IDs show up.**
 
-**Already have OpenAI Batch JSONL files?** Try the separate v0.3 technical preview to see which request IDs are missing from your saved results, repeated, or not in your request file.
+In this fictional OpenAI Batch, one output ID repeats and one isn't in the request file. Two requested IDs never appear in the saved results. Even the three matches include an error.
 
-[Run the one-command example](https://github.com/xiezhengyang1990-beep/batchcheck/blob/v0.3-preview.3/preview-v0.3-openai-batch/README.md#compare-saved-request-ids-opt-in) · [Download the preview ZIP](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.3/BatchCheck-v0.3-openai-batch-preview.3.zip)
+BatchCheck compares local files, not your account. It never reruns jobs. [Skip to stable v0.2 for CSV and JSONL logs](#stable-v02).
 
-The preview runs offline, reports counts rather than IDs, and cannot verify the source or completeness of a batch. The stable v0.2 quickstart is below.
+## OpenAI Batch JSONL · v0.3 technical preview
+
+[Download the preview ZIP](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.3/BatchCheck-v0.3-openai-batch-preview.3.zip) and unzip it. Open a terminal in the folder containing `preview_unbound_files.py`. Run this example on Linux with Python 3.11–3.13. No API key or extra packages needed.
+
+```sh
+python3 -I -B preview_unbound_files.py \
+  --compare-request-ids \
+  --input examples/reconcile/requests.jsonl \
+  --output examples/reconcile/batch_output.jsonl \
+  --error examples/reconcile/batch_error.jsonl \
+  --format text
+```
+
+Look for **3 seen in supplied results; 2 not seen in supplied results**. The preview counts distinct IDs without printing them. A match doesn't prove success, and an absent ID doesn't mean you should retry.
+
+[Check your own saved requests and results](https://github.com/xiezhengyang1990-beep/batchcheck/blob/v0.3-preview.3/preview-v0.3-openai-batch/README.md#compare-saved-request-ids-opt-in) · [Only have the result files?](https://github.com/xiezhengyang1990-beep/batchcheck/blob/v0.3-preview.3/preview-v0.3-openai-batch/README.md#1-ordinary-export-preview-what-you-have)
+
+## Stable v0.2
+
+Compare your request list with your attempt log. Keep visible successes for review, flag missing records, and leave the manual retry-review list empty when the batch has no independent receipt.
 
 **Try the fictional batch** from an empty folder (Git and Python 3.11+, no account or Python packages needed):
 
