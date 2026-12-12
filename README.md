@@ -8,6 +8,8 @@ BatchCheck compares local files, not your account. It never reruns jobs. [Skip t
 
 ## OpenAI Batch JSONL · v0.3 technical preview 4
 
+[Download the offline browser demo](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.4/BatchCheck-P4-offline-demo.html). Open the downloaded file and choose **Show the reconciliation**. It uses only the bundled fictional sample and cannot open your own files.
+
 [Download BatchCheck-v0.3-preview.4.zip](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.4/BatchCheck-v0.3-preview.4.zip). On Linux with Python 3.12 or 3.13, run the fictional example from your download folder without extracting:
 
 ```sh
