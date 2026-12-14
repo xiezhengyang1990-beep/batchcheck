@@ -6,7 +6,30 @@ In this fictional OpenAI Batch, one output ID repeats and one isn't in the reque
 
 BatchCheck compares local files, not your account. It never reruns jobs. [Skip to stable v0.2 for CSV and JSONL logs](#stable-v02).
 
-## OpenAI Batch JSONL · v0.3 technical preview 4
+## OpenAI Batch JSONL · v0.3 technical preview 5
+
+**Which saved requests show up in the results?** Compare your original request JSONL with one or both saved result files (`output` and `error`). Everything runs offline; no API key, account, or Python packages needed.
+
+**Try it with fictional data:** [Download BatchCheck-v0.3-preview.5.pyz](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.5/BatchCheck-v0.3-preview.5.pyz). On Linux with Python 3.12 or 3.13, open a terminal in your download folder and paste the block below. It creates and cleans up its own temporary sample files.
+
+```sh
+(
+set -eu
+sample_dir=$(mktemp -d)
+trap 'rm -f "$sample_dir/requests.jsonl" "$sample_dir/output.jsonl" "$sample_dir/error.jsonl"; rmdir "$sample_dir"' EXIT
+printf '%s\n' '{"custom_id":"demo-1","method":"POST","url":"/v1/responses","body":{"model":"example-only","input":"Sample"}}' '{"custom_id":"demo-2","method":"POST","url":"/v1/responses","body":{"model":"example-only","input":"Sample"}}' '{"custom_id":"demo-3","method":"POST","url":"/v1/responses","body":{"model":"example-only","input":"Sample"}}' > "$sample_dir/requests.jsonl"
+printf '%s\n' '{"custom_id":"demo-1","response":{"status_code":200,"body":{"object":"response","status":"completed"}},"error":null}' > "$sample_dir/output.jsonl"
+printf '%s\n' '{"custom_id":"demo-2","response":null,"error":{"code":"batch_expired"}}' > "$sample_dir/error.jsonl"
+python3 -I -B ./BatchCheck-v0.3-preview.5.pyz --input "$sample_dir/requests.jsonl" --output "$sample_dir/output.jsonl" --error "$sample_dir/error.jsonl"
+)
+```
+
+Expect **3 distinct requests, 2 seen, 1 not seen**. One of the two seen requests is in the error file. “Seen” does not mean “succeeded”; “not seen” refers only to the files you supplied.
+
+**Use your own files:** Follow the [Preview 5 release instructions](https://github.com/xiezhengyang1990-beep/batchcheck/releases/tag/v0.3-preview.5). BatchCheck does not verify batch identity or completeness and never reruns requests. The sample above was verified on Linux x86_64; native macOS and Windows were not verified.
+
+<details>
+<summary>Preview 4: offline browser demo and earlier instructions</summary>
 
 [Download the offline browser demo](https://github.com/xiezhengyang1990-beep/batchcheck/releases/download/v0.3-preview.4/BatchCheck-P4-offline-demo.html). Open the downloaded file and choose **Show the reconciliation**. It uses only the bundled fictional sample and cannot open your own files.
 
@@ -19,6 +42,8 @@ python3 -I -B BatchCheck-v0.3-preview.4.zip
 Expect **5 distinct requests, 3 seen, 2 not seen**. The example does not open your own files or rerun jobs. Tested on Linux x86_64 with Python 3.12.16 and 3.13.5; macOS and Windows were not tested.
 
 **Use your own files (verified on Linux with Python 3.12 and 3.13):** Extract the ZIP and open its `README.md`. See **Compare saved request IDs (opt-in)** if you have the original request JSONL, or **1. Ordinary export: preview what you have** if you only have result files. Preview 4 cannot open your own saved files on native Windows; it requires Unix safe-file features. Matching IDs does not prove success.
+
+</details>
 
 ## Stable v0.2
 
