@@ -1,10 +1,18 @@
 # BatchCheck | offline batch reconciliation
 
-**5 requests. 5 result lines. Only 3 request IDs show up.**
+**5 requests. 5 result rows. Only 3 IDs match.**
 
-In this fictional OpenAI Batch, one output ID repeats and one isn't in the request file. Two requested IDs never appear in the saved results. Even the three matches include an error.
+[**Try the example**](https://xiezhengyang1990-beep.github.io/batchcheck/) · [**Check your files**](https://xiezhengyang1990-beep.github.io/batchcheck/#files) · [中文体验](https://xiezhengyang1990-beep.github.io/batchcheck/#zh) · [Give feedback](https://github.com/xiezhengyang1990-beep/batchcheck/issues/new?title=BatchCheck%20browser%20feedback&body=Using%20only%20fictional%20IDs%20%28A%2C%20B%2C%20C%29%2C%20describe%20what%20you%20expected%20and%20what%20you%20saw.%20Please%20do%20not%20post%20real%20files%2C%20IDs%2C%20or%20private%20data.)
 
-BatchCheck compares local files, not your account. It never reruns jobs. [Skip to stable v0.2 for CSV and JSONL logs](#stable-v02).
+Compare saved OpenAI Batch JSONL files or paste two columns of IDs from a spreadsheet. Find missing, duplicate and unexpected IDs with line numbers. Everything runs in your browser. No uploads, account or API key required.
+
+[![In this example, B appears twice, X is extra, C has an error, and D and E have no matching record. Click to try it.](docs/assets/batchcheck-browser.svg)](https://xiezhengyang1990-beep.github.io/batchcheck/)
+
+Switch off **Include error file**. Now only 2 IDs match. The file you left out held the only record of C. A match can be an error, and a missing record alone cannot tell you what to retry.
+
+For offline use, click **Save offline HTML** at the bottom of the page, then open the saved file. [Browser source](web/index.html) · [Tests](web/check.mjs) · [Stable v0.2 for CSV and JSONL logs](#stable-v02)
+
+Feedback is public. Please use fictional IDs and keep real files and reports private.
 
 ## OpenAI Batch JSONL · v0.3 technical preview 5
 
