@@ -1,14 +1,50 @@
-# BatchCheck | offline batch reconciliation
+# BatchCheck | Compare two lists of IDs
 
-**5 requests. 5 result rows. Only 3 IDs match.**
+**5 orders. 5 rows in the shipping file. Only 3 order IDs match.**
 
-[**Try the example**](https://xiezhengyang1990-beep.github.io/batchcheck/) · [**Check your files**](https://xiezhengyang1990-beep.github.io/batchcheck/#files) · [中文体验](https://xiezhengyang1990-beep.github.io/batchcheck/#zh) · [Give feedback](https://github.com/xiezhengyang1990-beep/batchcheck/issues/new?title=BatchCheck%20browser%20feedback&body=Using%20only%20fictional%20IDs%20%28A%2C%20B%2C%20C%29%2C%20describe%20what%20you%20expected%20and%20what%20you%20saw.%20Please%20do%20not%20post%20real%20files%2C%20IDs%2C%20or%20private%20data.)
+Paste two columns from Excel or Google Sheets to find missing, duplicate and extra IDs with line numbers. You can also check saved OpenAI Batch JSONL files. Everything runs in your browser. No uploads, account or API key required.
 
-Compare saved OpenAI Batch JSONL files or paste two columns of IDs from a spreadsheet. Find missing, duplicate and unexpected IDs with line numbers. Everything runs in your browser. No uploads, account or API key required.
+[**Compare your lists**](https://xiezhengyang1990-beep.github.io/batchcheck/#files) · [Try the OpenAI Batch example](https://xiezhengyang1990-beep.github.io/batchcheck/) · [中文体验](https://xiezhengyang1990-beep.github.io/batchcheck/#zh) · [Give feedback](https://github.com/xiezhengyang1990-beep/batchcheck/issues/new?title=BatchCheck%20browser%20feedback&body=Using%20only%20fictional%20IDs%20%28A%2C%20B%2C%20C%29%2C%20describe%20what%20you%20expected%20and%20what%20you%20saw.%20Please%20do%20not%20post%20real%20files%2C%20IDs%2C%20or%20private%20data.)
+
+[![16-second demo. Order 502 appears on lines 2 and 3. Orders 503 and 505 have no match. ID 506 is extra.](docs/assets/batchcheck-compare.gif)](https://xiezhengyang1990-beep.github.io/batchcheck/#files)
+
+<details>
+<summary>Try the five orders in the GIF</summary>
+
+[Open the comparison tool](https://xiezhengyang1990-beep.github.io/batchcheck/#files). Copy one column into each box, without a header. Use unique IDs in the first box. Leave **Errors** empty and click **Compare IDs**.
+
+**Original requests** · order IDs
+
+```text
+501
+502
+503
+504
+505
+```
+
+**Output** · shipping records
+
+```text
+504
+502
+502
+506
+501
+```
+
+Select **Duplicate** to see 502 on lines 2 and 3. **No match** lists 503 and 505. **Extra** shows 506. Check the original records before reshipping. An order missing from this file could still have shipped.
+
+</details>
+
+<details>
+<summary>How the built-in OpenAI Batch example works</summary>
 
 [![In this example, B appears twice, X is extra, C has an error, and D and E have no matching record. Click to try it.](docs/assets/batchcheck-browser.svg)](https://xiezhengyang1990-beep.github.io/batchcheck/)
 
 Switch off **Include error file**. Now only 2 IDs match. The file you left out held the only record of C. A match can be an error, and a missing record alone cannot tell you what to retry.
+
+</details>
 
 For offline use, click **Save offline HTML** at the bottom of the page, then open the saved file. [Browser source](web/index.html) · [Tests](web/check.mjs) · [Stable v0.2 for CSV and JSONL logs](#stable-v02)
 

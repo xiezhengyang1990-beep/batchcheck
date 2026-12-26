@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
-<title>BatchCheck · Check OpenAI Batch results in your browser</title>
-<meta name="description" content="Match OpenAI Batch JSONL files or two lists of IDs. Find missing, duplicate and unexpected IDs on your device. Try the five-row example without an API key.">
+<title>Compare Two Lists Online for Missing IDs | BatchCheck</title>
+<meta name="description" content="Paste two columns of IDs from Excel or Google Sheets. Find missing, duplicate and extra IDs with line numbers. Also checks OpenAI Batch JSONL. No uploads.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23086b60'/%3E%3Cpath fill='none' stroke='white' stroke-width='3' d='M6 9H21M6 16H15M6 23H11M15 21L19 25L27 13'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -188,7 +188,7 @@ footer .shell{padding:18px 0 26px}
 <section id="example">
   <div class="pitch">
     <h1 id="hero" tabindex="-1">5 requests. 5 result rows.<br>Only 3 IDs match.</h1>
-    <p data-label="pitch">Spot missing, duplicate and unexpected IDs in saved OpenAI Batch results or two lists from a spreadsheet.</p>
+    <p data-label="pitch">Compare two lists of IDs from Excel or Google Sheets. Spot missing, duplicate and extra IDs. You can also check OpenAI Batch JSONL files.</p>
     <div class="actions"><button class="primary" id="try" data-label="try">Try the example</button><button id="own" data-label="own">Check your files</button></div>
     <p class="local"><svg width="15" height="17" viewBox="0 0 16 18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.3" y="7.2" width="11.4" height="9" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 11v2"/></g></svg><span data-label="local">Runs in your browser. No upload, sign-in or API key.</span></p>
   </div>
@@ -426,7 +426,7 @@ const STYLE_ZH=location.hash==='#zh'||(location.hash!=='#en' && /^zh/i.test(navi
 let zh=STYLE_ZH;
 const say=(en,cn)=>zh ? cn : en;
 const labels={
-  pitch:['Spot missing, duplicate and unexpected IDs in saved OpenAI Batch results or two lists from a spreadsheet.','核对 OpenAI 批量任务的返回文件，或从表格里复制两列编号，找出遗漏、重复和多出来的记录。'],
+  pitch:['Compare two lists of IDs from Excel or Google Sheets. Spot missing, duplicate and extra IDs. You can also check OpenAI Batch JSONL files.','从 Excel 或 WPS 复制两列编号，找出遗漏、重复和多余的编号。也可以核对 OpenAI Batch 的 JSONL 文件。'],
   local:['Runs in your browser. No upload, sign-in or API key.','本机核对，不上传文件，无需登录或密钥。'],
   try:['Try the example','体验示例'], own:['Check your files','核对自己的数据'],
   include:['Include error file','计入报错文件'], reset:['View example','查看示例'],
@@ -611,7 +611,7 @@ function renderReport(){
 }
 function setLabels(){
   document.documentElement.lang=zh?'zh-CN':'en';
-  document.title=say('BatchCheck · Check OpenAI Batch results in your browser','BatchCheck · 在浏览器中核对 AI 批量结果');
+  document.title=say('Compare Two Lists Online for Missing IDs | BatchCheck','两列数据对比，找出遗漏、重复和多余的编号 | BatchCheck');
   $('lang').textContent=zh?'English':'中文';
   $('lang').lang=zh?'en':'zh-CN';
   for (const el of document.querySelectorAll('[data-label]')) el.textContent=tr(el.dataset.label);
