@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'">
+<title>BatchCheck · Check OpenAI Batch results in your browser</title>
+<meta name="description" content="Match OpenAI Batch JSONL files or two lists of IDs. Find missing, duplicate and unexpected IDs on your device. Try the five-row example without an API key.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23086b60'/%3E%3Cpath fill='none' stroke='white' stroke-width='3' d='M6 9H21M6 16H15M6 23H11M15 21L19 25L27 13'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+:root{
+  --ink:#132f43;--muted:#506575;--rule:#d8e2e7;--green:#086b60;
+  --mist:#f4f8fa;--rust:#9f3b20;--white:#fff;
+  font:16px/1.55 "Avenir Next","Segoe UI","Helvetica Neue","PingFang SC",Arial,sans-serif;
+  color:var(--ink);background:var(--mist);font-variant-numeric:tabular-nums;
+}
+body,h1,h2,h3,p,figure{margin:0}
+[hidden]{display:none!important}
+.shell{width:min(1120px,91%);margin:auto}
+button,.btn,.actions,.header,nav,.brand,.local,.report-top,.contact,.page,figcaption,.switch,footer .shell{display:flex;align-items:center}
+.actions,.page,.report-top,.contact,footer .shell{flex-wrap:wrap;gap:12px}
+.header,.page,.report-top,.contact,figcaption,footer .shell{justify-content:space-between}
+header{background:white;border-bottom:1px solid var(--rule)}
+.header{min-height:71px}
+.brand{gap:10px;font-size:22px;letter-spacing:-.95px;font-weight:750}
+nav{gap:24px}
+a{color:var(--green);text-decoration-thickness:1px;text-underline-offset:3px}
+button,.btn,input,textarea{font:inherit;color:inherit}
+button,.btn{
+  display:inline-flex;cursor:pointer;font-weight:600;background:white;border:1px solid #bcced6;border-radius:9px;
+  font-size:15px;line-height:1.35;gap:8px;min-height:44px;padding:11px 17px;text-decoration:none;justify-content:center;
+}
+.textlink{color:inherit;text-decoration:none;font-size:15px;font-weight:600}
+#lang{font-size:14px;padding:6px 12px;min-height:35px}
+button:hover,.btn:hover{background:#eff9f6;border-color:var(--green)}
+.primary{background:var(--green);color:white;border-color:var(--green)}
+.primary:hover{background:#04574f}
+.quiet{border-color:transparent;background:transparent;color:var(--green)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible,.switch input:focus-visible+.rail{outline:3px solid #3172ce;outline-offset:3px}
+h1:focus,h2:focus{outline:none}
+#example{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:5%;padding:38px 0 32px}
+h1,h2,h3{line-height:1.15;letter-spacing:-.04em}
+h1{font-size:clamp(32px,3.65vw,49px);font-weight:750;line-height:1.13}
+h2{font-size:25px;letter-spacing:-.036em}
+h3{font-size:18px;letter-spacing:-.02em}
+:lang(zh-CN) h1{line-height:1.25}
+.pitch>p:first-of-type,#editor>p:first-of-type{max-width:530px;color:var(--muted);font-size:18px;margin:16px 0 22px}
+.pitch .actions{gap:10px}
+.pitch .actions button{font-size:16px;padding:13px 19px}
+.local{font-size:14px;gap:7px;margin-top:19px;color:#456458}
+.local svg{flex:none}
+.map{border:1px solid #cbdde1;border-radius:19px;overflow:hidden;background:white}
+#diagram{padding:12px 16px 6px;background-color:#fbfdfd;background-image:radial-gradient(#d4e4e8 .8px,transparent .8px);background-size:13px 13px}
+#diagram svg{display:block;width:100%;height:auto}
+figcaption{gap:6px;padding:13px 18px;border-top:1px solid #deeaec;flex-wrap:wrap}
+.switch{position:relative;cursor:pointer;gap:9px;font-weight:600;font-size:14px}
+.switch input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.rail{width:36px;height:22px;border-radius:14px;background:#70808a;padding:3px}
+.rail:after{display:block;content:"";border-radius:50%;width:16px;height:16px;background:white}
+.switch input:checked+.rail{background:var(--green)}
+.switch input:checked+.rail:after{transform:translateX(14px)}
+.scope,.caption,.limits,.page p,.contact p,footer{font-size:14px;color:var(--muted)}
+.scope{font-weight:600;color:var(--green)}
+#editor,#report{border-radius:18px;background:white;border:1px solid var(--rule);scroll-margin-top:18px}
+#editor,#example[hidden]~#report{margin-top:28px}
+#editor{padding:30px}
+#editor h1{font-size:33px}
+#editor>p:first-of-type{max-width:830px;font-size:16px}
+#inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.slot{padding:15px;border:1.5px dashed #b4c9d0;border-radius:10px;min-width:0;background:var(--mist)}
+.slot.active{border-color:var(--green);background:#e5f6ef}
+.slot label{display:block;font-size:16px;font-weight:650}
+.slot small{font-size:13px;color:var(--muted);display:block;margin:1px 0 12px}
+.slot textarea{display:block;resize:vertical;min-height:112px;width:100%;background:white;padding:9px 11px;border:1px solid #cbd7dc;border-radius:7px;font:14px/1.4 ui-monospace,Consolas,monospace}
+.slot textarea:disabled{background:#e9f0f2}
+.slot .actions{margin:10px 0 0;gap:7px}
+.slot button{font-size:13px;min-height:36px;padding:7px 10px}
+.slot p{font-size:13px;overflow-wrap:anywhere}
+.limits{margin:14px 0 20px}
+#message{color:#942d22;font-size:15px;font-weight:600;background:#fff3f0;padding:10px 14px;border-radius:8px;margin-bottom:15px}
+.report-top{padding:23px 27px 17px}
+.caption{margin-top:5px}
+#export{font-size:14px}
+.callout{margin:0 27px 15px;background:#eaf6f3;padding:13px 16px;border-radius:9px;line-height:1.5;font-size:15px;color:#214f4d}
+.callout.warn{background:#fff4de;color:#714908}
+#filters{display:flex;flex-wrap:wrap;gap:6px;padding:0 27px 16px}
+#filters button{min-height:34px;border-radius:7px;gap:6px;padding:6px 10px;font-size:13px;color:#395768;border-color:var(--rule)}
+#filters button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+#filters b{font-weight:650}
+table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed;font-size:15px}
+th,td{overflow-wrap:anywhere;vertical-align:middle;padding:11px 9px;border-bottom:1px solid #e3eaed}
+thead th{background:#eef3f6;color:var(--muted);font-weight:550;font-size:13px}
+th:first-child,td:first-child{padding-left:27px;width:22%}
+th:last-child,td:last-child{width:30%;padding-right:20px}
+tbody th{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-size:14px;font-weight:600;unicode-bidi:plaintext}
+tbody td{font-size:14px;color:#48606f}
+td small{display:none}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;line-height:1.45;padding:3px 8px;color:#116056;background:#eaf6f1;border-radius:5px;margin:2px 5px 2px 0}
+.missing{background:#fff0eb;color:var(--rust)}
+.duplicate{background:#fff1d0;color:#845308}
+.error{background:#faeaf3;color:#923766}
+.extra{background:#edeafd;color:#544898}
+#empty{padding:22px;text-align:center}
+.page{padding:12px 27px}
+.page button{padding:6px 12px;font-size:14px;min-height:36px}
+.guide{padding:18px 27px 0;border-top:1px solid var(--rule)}
+.guide p{font-size:14px;color:var(--muted);margin-top:7px;max-width:91ch}
+.guide summary{font-size:14px;cursor:pointer;color:var(--green);font-weight:600;margin:9px 0 0}
+.end-actions{padding:17px 27px 24px}
+.contact{padding:27px 1px;gap:14px}
+.contact p{margin-top:6px;max-width:72ch}
+footer{border-top:1px solid var(--rule)}
+footer .shell{padding:18px 0 26px}
+@media(max-width:940px){
+  #example{gap:3%;grid-template-columns:1fr 1fr}
+  .pitch .actions button{padding:11px 12px;font-size:14px}
+  #diagram{padding:10px}
+  .pitch>p:first-of-type{font-size:16px}
+  figcaption{padding:10px 12px}
+  .scope,.switch{font-size:13px}
+  #inputs{grid-template-columns:1fr}
+  .slot textarea{min-height:86px}
+  #editor{padding:20px}
+}
+@media(max-width:760px){
+  .shell{width:min(92%,570px)}
+  .header{min-height:60px}
+  .brand{font-size:20px;gap:7px}
+  nav{gap:12px}
+  .brand svg{width:28px}
+  #example{display:flex;flex-direction:column;gap:20px;padding:24px 0 18px;align-items:stretch}
+  h1{font-size:clamp(27px,7.4vw,39px)}
+  .pitch>p:first-of-type{margin:11px 0 15px;font-size:16px}
+  .local{font-size:13px;margin-top:11px}
+  .pitch .actions{gap:8px}
+  .pitch .actions button{padding:11px 10px;flex:1}
+  .map,#editor,#report{border-radius:13px}
+  .report-top{padding:18px 15px 14px;gap:12px}
+  .report-top button{min-height:36px;font-size:13px;padding:8px 9px}
+  h2{font-size:21px}
+  .callout{margin:0 15px 14px;font-size:14px;padding:11px 13px}
+  #filters{padding:0 14px 14px;gap:5px}
+  #filters button{font-size:12px;gap:4px;padding:6px 8px}
+  table,tbody{display:block}
+  thead{position:absolute;overflow:hidden;clip-path:inset(100%);width:1px;height:1px}
+  tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 9px;padding:12px 15px;border-top:1px solid var(--rule);position:relative}
+  tbody th,tbody td,tbody th:first-child,tbody td:last-child{border:0;padding:0;width:auto}
+  tbody th:first-child{grid-row:1;grid-column:1/3;align-self:center;padding-right:16px}
+  tbody td:last-child{grid-row:1;grid-column:3;text-align:right;margin-left:-24px}
+  tbody td small{display:block;font-size:11px;color:#576c7e}
+  tbody td{font-size:13px}
+  tbody tr:last-child{border-bottom:1px solid var(--rule)}
+  .badge{font-size:12px;margin-right:0;margin-left:4px}
+  .page,.guide,.end-actions{padding-left:15px;padding-right:15px}
+  .actions{gap:8px}
+  .end-actions button,#editor .actions button{font-size:14px;padding:9px 11px}
+  #editor h1{font-size:26px}
+  footer .shell{font-size:13px}
+  .slot textarea{font-size:16px}
+}
+@media(max-width:365px){
+  .header .brand{font-size:17px}
+  nav{gap:9px}
+  .pitch .actions button{font-size:13px;padding:8px 6px}
+  .contact{padding:20px 0}
+  .switch,.scope{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .rail:after{transition:transform .16s ease}
+  button,.btn{transition:background-color .14s,border-color .14s}
+}
+
+</style>
+</head>
+<body>
+<header><div class="shell header">
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#086b60"/><path d="M7 9h15M7 16h9M7 23h4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="m16 22 4 4 8-13" fill="none" stroke="#ffda83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>BatchCheck</div>
+  <nav>
+    <a class="textlink" href="https://github.com/xiezhengyang1990-beep/batchcheck" target="_blank" rel="noreferrer noopener">GitHub <span aria-hidden="true">↗</span></a>
+    <button id="lang" type="button" lang="zh-CN">中文</button>
+  </nav>
+</div></header>
+<main class="shell">
+<noscript>Enable JavaScript to compare IDs locally. 请允许 JavaScript 在本地核对编号。</noscript>
+<section id="example">
+  <div class="pitch">
+    <h1 id="hero" tabindex="-1">5 requests. 5 result rows.<br>Only 3 IDs match.</h1>
+    <p data-label="pitch">Spot missing, duplicate and unexpected IDs in saved OpenAI Batch results or two lists from a spreadsheet.</p>
+    <div class="actions"><button class="primary" id="try" data-label="try">Try the example</button><button id="own" data-label="own">Check your files</button></div>
+    <p class="local"><svg width="15" height="17" viewBox="0 0 16 18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.3" y="7.2" width="11.4" height="9" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 11v2"/></g></svg><span data-label="local">Runs in your browser. No upload, sign-in or API key.</span></p>
+  </div>
+  <figure class="map">
+    <div id="diagram" aria-hidden="true"></div>
+    <figcaption><label class="switch"><input id="include" type="checkbox" checked><span class="rail"></span><span data-label="include">Include error file</span></label><span class="scope" id="diagram-count" aria-live="polite"></span></figcaption>
+  </figure>
+</section>
+<section hidden id="editor">
+  <h1 tabindex="-1" id="editor-title" data-label="editorTitle"></h1>
+  <p data-label="editorIntro"></p>
+  <div id="inputs"></div>
+  <p class="limits" data-label="limits"></p>
+  <p id="message" role="alert" hidden></p>
+  <div class="actions"><button id="compare" class="primary" data-label="compare"></button><button id="fill" data-label="fill"></button><button id="clear" class="quiet" data-label="clear"></button><button id="back" class="quiet" data-label="goBack"></button></div>
+</section>
+<section id="report" aria-labelledby="report-title">
+  <div class="report-top">
+    <div><h2 id="report-title" tabindex="-1"></h2><p class="caption" id="detail"></p></div>
+    <div class="actions">
+      <button id="edit" data-label="edit" hidden></button>
+      <button id="export"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 14v3h14v-3"/></svg><span data-label="export"></span></button>
+    </div>
+  </div>
+  <div id="demo-text" class="callout"></div>
+  <div id="filters" role="group"></div>
+  <table>
+    <thead><tr><th data-label="id" scope="col"></th><th data-label="original" scope="col"></th><th data-label="output" scope="col"></th><th data-label="errors" scope="col"></th><th data-label="finding" scope="col"></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p hidden id="empty" data-label="empty"></p>
+  <div class="page"><p id="range" aria-live="polite"></p><div class="actions"><button id="prev" data-label="prev"></button><button id="next" data-label="next"></button></div></div>
+  <div class="guide">
+    <h3 data-label="meaning"></h3>
+    <p id="explain"></p><p id="scope-note"></p>
+    <details>
+      <summary data-label="more"></summary>
+      <p data-label="counts"></p>
+      <p data-label="errorsNote"></p>
+      <p data-label="columns"></p>
+    </details>
+  </div>
+  <div class="actions end-actions">
+    <button id="nextAction" class="primary"></button><button id="return" hidden data-label="reset"></button>
+    <button id="erase" hidden class="quiet" data-label="erase"></button>
+  </div>
+</section>
+<section class="contact">
+  <div><h3 data-label="question"></h3><p data-label="public"></p></div>
+  <a class="btn" href="https://github.com/xiezhengyang1990-beep/batchcheck/issues/new?title=BatchCheck%20browser%20feedback&amp;body=Using%20only%20fictional%20IDs%20%28A%2C%20B%2C%20C%29%2C%20describe%20what%20you%20expected%20and%20what%20you%20saw.%20Please%20do%20not%20post%20real%20files%2C%20IDs%2C%20or%20private%20data." rel="noopener noreferrer" target="_blank"><span data-label="feedback"></span><span aria-hidden="true">↗</span></a>
+</section>
+</main>
+<footer><div class="shell"><span data-label="footer"></span><div class="actions"><a id="offline" download="BatchCheck.html" href="./index.html" data-label="offline"></a><a href="https://github.com/xiezhengyang1990-beep/batchcheck" target="_blank" rel="noreferrer noopener" data-label="source"></a></div></div></footer>
+<script id="checker">
+'use strict';
+
+// No network or storage access. Keep IDs and line references, never response bodies.
+const MAX_ROWS = 50000;
+const MAX_BYTES = 64 * 1024 * 1024;
+const MAX_LINE = 1024 * 1024;
+const SAMPLE = ['A\nB\nC\nD\nE','B\nA\nB\nX','C'];
+
+class InputProblem extends Error {
+  constructor(source, line, en, zh) {
+    super(en);
+    Object.assign(this, {source,line,en,zh});
+  }
+}
+
+// JSON.parse normally collapses duplicate keys. Detect repeated root custom_id
+// keys including escaped spellings, ignoring nested objects and string content.
+function repeatedKey(raw) {
+  if (!/\\u|custom_id[\s\S]*custom_id/.test(raw)) return false;
+  let depth = 0, count = 0;
+  for (let i=0; i<raw.length; i++) {
+    const c = raw[i];
+    if (c === '{' || c === '[') depth++;
+    if (c === '}' || c === ']') depth--;
+    if (c !== '"') continue;
+    const start=i;
+    while (++i < raw.length && raw[i] !== '"') if (raw[i] === '\\') i++;
+    if (depth !== 1) continue;
+    let after = i + 1;
+    while (/\s/.test(raw[after] || '')) after++;
+    if (raw[after] === ':' && JSON.parse(raw.slice(start, i+1)) === 'custom_id') {
+      if (++count > 1) return true;
+    }
+  }
+  return false;
+}
+
+function createCheck() {
+  const byID = new Map();
+  const counts = [0, 0, 0];
+  const kinds = ['', '', ''];
+  function add(raw, source, n, jsonOnly=false) {
+    const fail = (en,zh) => { throw new InputProblem(source,n,en,zh); };
+    if (n === 1) raw = raw.replace(/^\uFEFF/, '');
+    if (raw.length > MAX_LINE) fail('This line exceeds 1,048,576 characters.', '单行超过 1,048,576 个字符。');
+    if (!raw.trim()) return;
+    if (counts[source] >= MAX_ROWS) fail('Use up to 50,000 rows per list.', '每份名单最多 50,000 行。');
+    let key = raw, flagged = source === 2;
+    const json = raw.trimStart().startsWith('{');
+    if ((jsonOnly && !json) || (kinds[source] && json !== (kinds[source] === 'json'))) {
+      fail('Use one format throughout this list. JSONL needs one object per line.', '请检查格式。JSONL 每行应为一个对象，不能混用纯编号。');
+    }
+    kinds[source] = json ? 'json' : 'plain';
+    if (json) {
+      let item;
+      try { item = JSON.parse(raw); } catch {
+        fail('Invalid JSON. Use one complete object per line.', 'JSON 格式有误。请确保每行都是完整的对象。');
+      }
+      if (repeatedKey(raw)) fail('Two custom_id keys on this line.', '这一行中有多个 custom_id 字段。');
+      key = item.custom_id;
+      if (typeof key !== 'string' || !key.trim()) fail('Expected a nonempty custom_id string.', '缺少有效的 custom_id 字符串。');
+      if (source === 1 && (item.error != null || (Number.isInteger(item.response?.status_code) && item.response.status_code >= 400))) flagged = true;
+    } else if (/^[\s]*[\["]|[,\t;]/.test(raw)) {
+      fail('Paste one ID per line, without headers, delimiters or quotes.', '请只粘贴一列编号，不要带标题、分隔符或引号。');
+    }
+    if (key.length > 256 || key.trim() !== key || /[\x00-\x1F\x7F-\x9F\u200B-\u200F\u2028-\u202E\u2066-\u2069\uFEFF\uFFFD]/u.test(key) || /[\uD800-\uDFFF]/u.test(key)) {
+      fail('Check the ID for outer spaces, invisible characters or length over 256.', '请检查编号首尾空格、不可见字符或长度是否超过 256。');
+    }
+    let row=byID.get(key);
+    if (source === 0 && row) fail('Original ID repeats line '+row.input+'. Give each original task a unique ID.', '原始编号与第 '+row.input+' 行重复。每个任务应有独立编号。');
+    if (!row) {
+      row={key,input:source === 0 ? n : 0, out:[], err:[], flags:[], flagged:false};
+      byID.set(key,row);
+    }
+    if (source === 1) row.out.push(n);
+    if (source === 2) row.err.push(n);
+    if (flagged) row.flagged=true;
+    counts[source]++;
+  }
+  function finish() {
+    if (!counts[0]) throw new InputProblem(0,0,'Add your original request IDs.', '请提供原始请求编号。');
+    if (!counts[1] && !counts[2]) throw new InputProblem(1,0,'Add at least one output or error record.', '请至少提供一条结果或报错记录。');
+    const rows = Array.from(byID.values());
+    const tally = {missing:0, duplicate:0, extra:0, error:0};
+    let seen=0, review=0;
+    for (const row of rows) {
+      const n=row.out.length+row.err.length;
+      if (row.input && n) seen++;
+      if (!n) row.flags.push('missing');
+      if (n > 1) row.flags.push('duplicate');
+      if (!row.input) row.flags.push('extra');
+      if (row.flagged) row.flags.push('error');
+      if (row.flags.length) review++;
+      for (const flag of row.flags) tally[flag]++;
+    }
+    return {rows,counts,tally,seen,review,lines:counts[1]+counts[2]};
+  }
+  return {add,finish};
+}
+
+async function compare(sources) {
+  const check=createCheck();
+  for (let i=0; i<3; i++) {
+    const src=sources[i];
+    if (!src) continue;
+    const file=typeof src !== 'string';
+    const jsonOnly=file && /\.(jsonl|ndjson)$/i.test(src.name);
+    if (file && !/\.(txt|jsonl|ndjson)$/i.test(src.name)) throw new InputProblem(i,0,'Choose a UTF-8 .jsonl, .ndjson or .txt file.', '请选择 UTF-8 编码的 .jsonl、.ndjson 或 .txt 文件。');
+    if (file ? src.size>MAX_BYTES : (src.length>MAX_BYTES || new TextEncoder().encode(src).length>MAX_BYTES))
+      throw new InputProblem(i,0,'Use up to 64 MiB per list.', '每份输入限 64 MiB。');
+    let pending='', line=0;
+    function consume(chunk, last) {
+      const combined=pending+chunk;
+      let start=0;
+      for (let j=0; j<combined.length; j++) {
+        if (combined[j]!=='\n' && combined[j]!=='\r') continue;
+        if (!last && combined[j]==='\r' && j===combined.length-1) break;
+        check.add(combined.slice(start,j),i,++line,jsonOnly);
+        if (combined[j]==='\r' && combined[j+1]==='\n') j++;
+        start=j+1;
+      }
+      pending=combined.slice(start);
+      if (last) check.add(pending,i,++line,jsonOnly);
+      else if (pending.length>MAX_LINE+1) throw new InputProblem(i,line+1,'Line is too long.', '单行长度超出限制。');
+    }
+    if (!file) consume(src,true);
+    else {
+      const decoder=new TextDecoder('utf-8',{fatal:true});
+      const size=256*1024;
+      for (let at=0; at<src.size; at+=size) {
+        const end=Math.min(at+size,src.size);
+        let chunk;
+        try { chunk=decoder.decode(await src.slice(at,end).arrayBuffer(),{stream:end<src.size}); }
+        catch { throw new InputProblem(i,0,'Cannot read this file as UTF-8 text.', '文件无法读成 UTF-8 文本。'); }
+        consume(chunk,end===src.size);
+      }
+    }
+  }
+  return check.finish();
+}
+
+</script>
+<script>
+// Only the fixed, fictional example is drawn. Never interpolate a user's ID into SVG.
+function sampleMap(zh, errors) {
+  const labels=zh ? ['请求编号','返回记录','无匹配','重复','额外','报错','未计入'] : ['Requested','Result rows','No match','Repeat','Extra','Error','Omitted'];
+  const color=['#086b60','#925a0b','#963662','#ae4022','#544898','#60747c'];
+  const bg=['#def3eb','#fff0cc','#fae7f0','#ffebe5','#edeaff','#e8eef1'];
+  const y=n=>56+n*42;
+  const paths=[];
+  for (const [from,to,c] of [[1,0,1],[0,1,0],[1,2,1],[2,4,2]]) {
+    if (!errors && c===2) continue;
+    const d='M83 '+y(from)+' C'+(c===2?211:161)+' '+y(from)+' 202 '+y(to)+' 282 '+y(to);
+    paths.push('<path d="'+d+'" fill="none" stroke="#fff" stroke-width="9"/><path d="'+d+'" stroke="'+color[c]+'" stroke-width="3.4" fill="none"/><circle cx="282" cy="'+y(to)+'" r="4" fill="'+color[c]+'"/>');
+  }
+  const name=(x,v,t,col,sz=16,anchor='start')=>'<text font-size="'+sz+'" text-anchor="'+anchor+'" x="'+x+'" y="'+v+'" fill="'+col+'">'+t+'</text>';
+  const chip=(x,n,w,txt,c)=>'<rect x="'+x+'" y="'+(y(n)-16)+'" width="'+w+'" height="32" rx="7" fill="'+bg[c]+'" stroke="'+color[c]+'" stroke-width="1.25"/>'+name(x+w/2,y(n)+6,txt,color[c],18,'middle');
+  const labelsAndRows=[name(13,22,labels[0],'#385362'),name(279,22,labels[1],'#385362')];
+  for (let i=0;i<5;i++) {
+    const missing=i>=3 || (!errors&&i===2);
+    const c = missing?3:[0,1,2][i];
+    labelsAndRows.push(chip(14,i,69,'ABCDE'[i],c));
+    if(missing){
+      labelsAndRows.push('<path d="M84 '+y(i)+'h16" stroke="#ae4022" stroke-width="2" stroke-dasharray="4 3"/>',name(107,y(i)+5,labels[2],color[3],15));
+    }
+    const r = (!errors&&i===4)?5:[1,0,1,4,2][i];
+    labelsAndRows.push(chip(284,i,46,'BABXC'[i],r));
+    if(r!==0)labelsAndRows.push(name(340,y(i)+5,labels[[0,3,5,2,4,6][r]],color[r],15));
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 254" font-family="Arial, PingFang SC, sans-serif" font-weight="600"><g>'+paths.join('')+labelsAndRows.join('')+'</g></svg>';
+}
+
+const $=id=>document.getElementById(id);
+function node(tag, text='', cls=''){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  if (cls) el.className=cls;
+  return el;
+}
+const STYLE_ZH=location.hash==='#zh'||(location.hash!=='#en' && /^zh/i.test(navigator.language));
+let zh=STYLE_ZH;
+const say=(en,cn)=>zh ? cn : en;
+const labels={
+  pitch:['Spot missing, duplicate and unexpected IDs in saved OpenAI Batch results or two lists from a spreadsheet.','核对 OpenAI 批量任务的返回文件，或从表格里复制两列编号，找出遗漏、重复和多出来的记录。'],
+  local:['Runs in your browser. No upload, sign-in or API key.','本机核对，不上传文件，无需登录或密钥。'],
+  try:['Try the example','体验示例'], own:['Check your files','核对自己的数据'],
+  include:['Include error file','计入报错文件'], reset:['View example','查看示例'],
+  editorTitle:['Which IDs came back?','哪些编号有了记录？'],
+  editorIntro:['Choose local JSONL files or paste one column of IDs per box. Include the original list and at least one result list. Files stay on your device. Use fictional or anonymized data.','选择本地 JSONL 文件，或在每栏粘贴一列编号。需提供原始名单和至少一份返回记录。文件留在本机，建议使用虚构或脱敏数据。'],
+  limits:['UTF-8 .jsonl, .ndjson or .txt. Up to 64 MiB and 50,000 rows per list. One custom_id per object or one plain ID per line, with no header. IDs are case-sensitive, up to 256 characters. Each line can contain up to 1,048,576 characters.','支持 UTF-8 编码的 .jsonl、.ndjson 或 .txt，每栏上限 64 MiB、5 万行。每行一个含 custom_id 的对象或一个纯编号，不含表头。编号区分大小写，最长 256 个字符。每行最多 1,048,576 个字符。'],
+  compare:['Compare IDs','开始核对'], fill:['Load example','填入示例'],clear:['Clear inputs','清空输入'],goBack:['Back','返回'],
+  edit:['Edit inputs','调整输入'], export:['Download review list','下载复核清单'],
+  id:['ID','编号'],original:['Request line','请求行号'],output:['Output lines','结果行号'],errors:['Error lines','报错行号'],finding:['Finding','核对结果'],
+  all:['All IDs','全部'],review:['To review','需复核'],missing:['No match','无匹配'],duplicate:['Duplicate','重复'],extra:['Extra','额外'],error:['Error','报错'],once:['Matched once','匹配一次'],
+  empty:['No IDs in this view.','当前筛选没有记录。'],prev:['Previous','上一页'],next:['Next','下一页'],
+  meaning:['Before you retry','重跑任务之前'],
+  more:['How the counts work','查看统计规则'],
+  counts:['Each requested ID counts once, even when it appears in several result rows. Labels can overlap. An extra ID is absent from the original list.','每个原始编号只计一次匹配。额外编号不在原名单内。同一编号可能出现多种异常。'],
+  errorsNote:['An error marker means a row is in the error list, contains a non-null error, or reports an HTTP status of 400 or above. This check does not evaluate output quality or application-level success.','报错标记来自报错名单、非空的 error 字段，或不低于 400 的 HTTP 状态码。工具不判断内容质量或业务是否成功。'],
+  columns:['Line numbers start at 1 in each input. Blank lines are skipped but keep their position. The text download contains only flagged IDs, labels and line references. Keep it private.','行号从 1 开始，空行不参与比对但保留行号。下载的文本报告只含异常编号、标签和行号，不要公开。'],
+  erase:['Clear my data','清除我的数据'],
+  question:['What would you check next?','核对后，你还想查什么？'],
+  public:['Tell us what confused you using the fictional example. Issues are public. Keep real files, IDs and reports private.','请只用虚构示例描述疑问。反馈公开可见，切勿提交真实文件、编号或报告。'],
+  feedback:['Give feedback on GitHub','到 GitHub 反馈'],
+  footer:['BatchCheck browser preview · Local ID comparison','BatchCheck 网页预览版 · 本地编号核对'],
+  offline:['Save offline HTML','下载离线网页'],source:['Source and CLI','源码和命令行版'],
+  choose:['Open file','选择文件'],remove:['Remove file','移除文件'],paste:['Paste IDs or JSONL here','粘贴编号或 JSONL'],
+  req:['Original requests','原始名单'],out:['Output','结果记录'],err:['Errors','报错记录'],
+  reqTip:['One unique ID per task','每个任务一个独立编号'],outTip:['Saved output or IDs','返回文件或编号'],errTip:['If you have an error file','有报错文件时提供'],
+  need:['No matching record in the files checked. The cause is unknown.','在核对的文件中未找到匹配记录，原因未知。'],
+  check:['A matching row can contain an error. Check the batch status, request counts and saved files before deciding what to run again. BatchCheck never reruns tasks.','匹配到的记录也可能是报错。请先检查任务状态、请求总数和文件是否齐全，再决定是否重做。工具不会重跑任务。'],
+  noErrors:['No error list supplied. The total number of errors is unknown.','未提供报错名单，报错总数未知。'],
+  noOutput:['No output list supplied. Other results may be in that file.','未提供结果名单，其他记录可能在那份文件中。'],
+  working:['Checking…','正在核对…'],fileTip:['Drop one file or use the button.','可拖入一个文件或点击选择。'],
+  notRead:['Unable to read that input. Check the file and try again.','无法读取输入，请检查文件。'],
+  notOne:['Choose one file at a time.','每栏只能选择一个文件。'], change:['Remove the current file or clear pasted text first.','请先移除已选文件或清空已粘贴内容。']
+};
+const tr=k=>say(...labels[k]);
+const number=n=>n.toLocaleString('en-US');
+
+const inputNames=['req','out','err'];
+const files=[null,null,null];
+let sampleMode=true, index=0, filter='all', report, busy=false, inputSnapshot=null;
+const PAGE=15;
+const demoKey=()=>[SAMPLE[0],SAMPLE[1],$('include').checked?SAMPLE[2]:''];
+const selected=()=>files.map((f,i)=>f || $('ids'+i).value);
+const flagNames=row=>(row.flags.length?row.flags:['once']).map(tr).join(' + ');
+const sourceNote=r=>[!r.counts[1]?tr('noOutput'):'',!r.counts[2]?tr('noErrors'):''].filter(Boolean).join(' ');
+function buildInputs(){
+  for (const [i,name] of inputNames.entries()) {
+    const box=node('div','','slot'), label=node('label'), info=node('small');
+    label.htmlFor='ids'+i; label.dataset.label=name;
+    info.dataset.label=name+'Tip';
+    const area=node('textarea');
+    area.id='ids'+i; area.rows=4; area.spellcheck=false; area.autocomplete='off';
+    area.setAttribute('autocapitalize','off');
+    const file=node('input');
+    file.type='file'; file.accept='.txt,.ndjson,.jsonl'; file.hidden=true; file.id='file'+i;
+    const actions=node('div','','actions');
+    const choose=node('button'), clear=node('button','','quiet'), note=node('p');
+    choose.dataset.label='choose'; clear.dataset.label='remove';
+    choose.id='choose'+i; clear.id='remove'+i; note.id='info'+i;
+    note.setAttribute('aria-live','polite');
+    choose.onclick=()=>file.click();
+    clear.onclick=()=>{files[i]=null;file.value='';updateInputs();resetMessage();area.focus()};
+    function useFile(list) {
+      resetMessage();
+      if (!list.length || busy) return;
+      if (list.length!==1) return error(tr('notOne'));
+      if (files[i] || area.value.trim()) return error(tr('change'));
+      files[i]=list[0]; updateInputs();
+    }
+    file.onchange=()=>{useFile(file.files);file.value=''};
+    area.oninput=()=>{resetMessage();updateInputs()};
+    box.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();box.classList.add('active')}};
+    box.ondragleave=()=>box.classList.remove('active');
+    box.ondrop=e=>{
+      box.classList.remove('active');
+      if(e.dataTransfer.files.length){e.preventDefault();useFile(e.dataTransfer.files)}
+    };
+    actions.append(choose,clear,note);
+    box.append(label,info,area,file,actions);
+    $('inputs').append(box);
+  }
+}
+function updateInputs(){
+  for(const [i,k] of inputNames.entries()){
+    const area=$('ids'+i), f=files[i], hasText=Boolean(area.value.trim());
+    area.disabled=busy || Boolean(f);
+    area.placeholder=f ? '' : tr('paste');
+    $('choose'+i).hidden=Boolean(f)||hasText;
+    $('choose'+i).setAttribute('aria-label',tr('choose')+' · '+tr(k));
+    $('remove'+i).hidden=!f;
+    $('remove'+i).setAttribute('aria-label',tr('remove')+' · '+tr(k));
+    $('info'+i).textContent=f ? f.name : (hasText ? '' : tr('fileTip'));
+  }
+  $('fill').disabled=files.some((f,i)=>f || $('ids'+i).value.length) || busy;
+}
+function clearInputs(){
+  files.fill(null);
+  inputSnapshot=null;
+  for (let i=0;i<3;i++) $('ids'+i).value=$('file'+i).value='';
+  updateInputs();
+  resetMessage();
+}
+function error(msg){$('message').textContent=msg;$('message').hidden=false}
+function resetMessage(){$('message').textContent='';$('message').hidden=true}
+function focusAt(id){
+  $(id).focus({preventScroll:true});
+  if (id==='report-title' && sampleMode) $('report').scrollIntoView({block:'start'});
+  else window.scrollTo(0,0);
+}
+function rowBucket(){
+  if (filter==='all') return report.rows;
+  if (filter==='review') return report.rows.filter(r=>r.flags.length);
+  return report.rows.filter(r=>r.flags.includes(filter));
+}
+function renderRows(){
+  const data=rowBucket(), body=$('rows');
+  body.replaceChildren();
+  for(const item of data.slice(index,index+PAGE)){
+    const row=node('tr');
+    const id=node('th',item.key);
+    id.scope='row';id.dir='auto';row.append(id);
+    for(const [k,refs] of [['original',item.input?[item.input]:[]],['output',item.out],['errors',item.err]]){
+      const cell=node('td');
+      const desc=refs.slice(0,5).join(', ')+(refs.length>5?' +'+(refs.length-5):'');
+      cell.append(node('small',tr(k)),document.createTextNode(desc||'—'));
+      row.append(cell);
+    }
+    const last=node('td');
+    for (const x of item.flags.length?item.flags:['once']) last.append(node('span',tr(x),'badge '+x));
+    row.append(last);
+    body.append(row);
+  }
+  $('empty').hidden=Boolean(data.length);
+  $('range').textContent=(data.length>PAGE?number(index+1)+'–'+number(Math.min(data.length,index+PAGE))+' / ':'')+number(data.length)+say(data.length===1?' ID':' IDs',' 个编号');
+  $('next').hidden=$('prev').hidden=data.length<=PAGE;
+  $('prev').disabled=index===0;
+  $('next').disabled=index+PAGE>=data.length;
+}
+function renderReport(){
+  const r=report, on=$('include').checked, n=r.counts[0];
+  $('example').hidden=!sampleMode;
+  if (sampleMode) {
+    $('hero').replaceChildren(document.createTextNode(say('5 requests. '+r.lines+' result rows.','5 个任务，'+r.lines+' 行记录。')),node('br'),document.createTextNode(say('Only '+r.seen+' IDs match.','只对上 '+r.seen+' 个编号。')));
+    $('diagram').innerHTML=sampleMap(zh,on);
+    $('diagram-count').textContent=say(r.seen+' of 5 matched','对上 '+r.seen+' / 5');
+    $('demo-text').textContent=on?say(
+      'B appears twice. X was never requested. C has an error. There is no record of D or E in these files.',
+      'B 出现两次，X 不在原名单里，C 是一条报错记录。提供的文件里找不到 D 和 E。'):
+      say('The only record of C was in the error file. With that file off, C joins D and E in “No match”. The tasks themselves haven’t changed.',
+      'C 只在报错文件里出现。关闭这份文件后，C 和 D、E 一样显示无匹配。变化来自核对范围，任务本身没有变化。');
+  } else {
+    const missing=r.tally.missing;
+    $('demo-text').textContent=(missing?say(number(missing)+(missing===1?' ID has no matching record in the files checked.':' IDs have no matching record in the files checked.')+' The cause is unknown.','在核对的文件中有 '+number(missing)+' 个编号未找到匹配记录，原因未知。'):say('Every requested ID has at least one record.','所有原始编号都能找到记录。'))+
+      (r.tally.duplicate?say(' Check repeated IDs before choosing which row to keep.',' 同一编号有多行记录，请核对后再决定保留哪一行。'):'');
+  }
+  if(!sampleMode && sourceNote(r)) $('demo-text').textContent+=' '+sourceNote(r);
+  $('demo-text').classList.toggle('warn',!r.counts[2]||!r.counts[1]);
+  $('report-title').textContent=say((sampleMode?'Example · ':'')+number(r.seen)+' of '+number(n)+' requested IDs matched',(sampleMode?'虚构示例 · ':'')+number(n)+' 个原始编号，匹配到 '+number(r.seen)+' 个');
+  $('detail').textContent=say(number(r.lines)+(r.lines===1?' result row':' result rows')+' checked. Numbers below refer to lines in each file.','已检查 '+number(r.lines)+' 行返回记录，下表数字为各文件中的行号。');
+  $('edit').hidden=sampleMode;
+  $('export').disabled=!r.review;
+  $('return').hidden=$('erase').hidden=sampleMode;
+  $('nextAction').textContent=sampleMode?tr('own'):tr('edit');
+  $('scope-note').textContent=[sampleMode?sourceNote(r):'',tr('check')].filter(Boolean).join(' ');
+  $('explain').hidden=!sampleMode;
+  $('explain').textContent=tr('need');
+  $('filters').replaceChildren();
+  $('filters').setAttribute('aria-label',say('Filter by finding','按核对结果筛选'));
+  for(const [k,total] of Object.entries({all:r.rows.length,review:r.review,...r.tally})){
+    const b=node('button',tr(k)+' ');
+    b.dataset.filter=k;
+    b.append(node('b',k==='error'&&!total&&!r.counts[2]?'?':number(total)));
+    b.setAttribute('aria-pressed',String(k===filter));
+    if (!total) b.disabled=true;
+    b.onclick=()=>{
+      filter=k; index=0;
+      for(const sibling of $('filters').children) sibling.setAttribute('aria-pressed',String(sibling===b));
+      renderRows();
+    };
+    $('filters').append(b);
+  }
+  renderRows();
+}
+function setLabels(){
+  document.documentElement.lang=zh?'zh-CN':'en';
+  document.title=say('BatchCheck · Check OpenAI Batch results in your browser','BatchCheck · 在浏览器中核对 AI 批量结果');
+  $('lang').textContent=zh?'English':'中文';
+  $('lang').lang=zh?'en':'zh-CN';
+  for (const el of document.querySelectorAll('[data-label]')) el.textContent=tr(el.dataset.label);
+  updateInputs();
+  resetMessage();
+  if(report && $('editor').hidden) renderReport();
+}
+function showEditor(){
+  $('example').hidden=$('report').hidden=true;
+  $('editor').hidden=false;
+  inputSnapshot=selected();
+  resetMessage();updateInputs();focusAt('editor-title');
+}
+function showResults(){
+  $('editor').hidden=true;
+  $('report').hidden=false;
+  inputSnapshot=null;
+  index=0;filter='all';
+  renderReport();
+}
+function setBusy(state){
+  busy=state;
+  for(const el of $('editor').querySelectorAll('button'))el.disabled=state;
+  $('lang').disabled=state;
+  $('compare').textContent=state?tr('working'):tr('compare');
+  updateInputs();
+}
+async function runCheck(){
+  if(busy)return;
+  setBusy(true);resetMessage();
+  try {
+    const result=await compare(selected());
+    report=result;sampleMode=false;
+    showResults(); focusAt('report-title');
+  } catch(e) {
+    if(e instanceof InputProblem){
+      const where=tr(inputNames[e.source])+(e.line?say(', line '+e.line,'第 '+e.line+' 行'):'');
+      error(where+' — '+say(e.en,e.zh));
+    }else error(tr('notRead'));
+    $('message').scrollIntoView({block:'nearest'});
+  } finally{setBusy(false)}
+}
+async function loadSample(){
+  sampleMode=true;report=await compare(demoKey());
+  showResults();
+}
+function textReport(r,fictional) {
+  const lines=['BatchCheck · '+tr('review')+(fictional?say(' · Fictional example',' · 虚构示例'):''),
+    r.tally.missing?tr('need'):'',sourceNote(r),tr('check'),''];
+  for (const x of r.rows) {
+    if(!x.flags.length)continue;
+    lines.push('• '+x.key+' | '+flagNames(x)+' | '+tr('original')+' '+(x.input||'—')+' | '+tr('output')+' '+(x.out.join(', ')||'—')+' | '+tr('errors')+' '+(x.err.join(', ')||'—'));
+  }
+  return lines.join('\r\n');
+}
+function downloadReport(){
+  if (!report.review) return;
+  const link=node('a');
+  link.href=URL.createObjectURL(new Blob(['\uFEFF'+textReport(report,sampleMode)],{type:'text/plain;charset=utf-8'}));
+  link.download=sampleMode?'BatchCheck-sample.txt':'BatchCheck-review.txt';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+}
+buildInputs();setLabels();
+$('offline').hidden=location.protocol==='file:';
+$('include').onchange=loadSample;
+$('lang').onclick=()=>{zh=!zh;setLabels()};
+$('try').onclick=()=>{filter='all'; index=0; renderReport();focusAt('report-title')};
+$('own').onclick=$('edit').onclick=$('nextAction').onclick=showEditor;
+$('back').onclick=async()=>{
+  if(!report){await loadSample();focusAt('hero');return;}
+  const unchanged=inputSnapshot && selected().every((v,i)=>v===inputSnapshot[i]);
+  if (!sampleMode&&!unchanged){
+    error(say('Your inputs changed. Compare the new lists or clear them to return to the sample.','输入已变动，请重新核对，或清空后返回示例。'));
+    return;
+  }
+  showResults();focusAt(sampleMode?'hero':'report-title');
+};
+$('return').onclick=async()=>{await loadSample();focusAt('hero')};
+$('clear').onclick=()=>{clearInputs();if(!sampleMode){report=null;sampleMode=true;$('rows').replaceChildren();inputSnapshot=null;}$('ids0').focus()};
+$('erase').onclick=async()=>{clearInputs();await loadSample();focusAt('hero')};
+$('fill').onclick=()=>{for(const [i,v] of SAMPLE.entries()) $('ids'+i).value=v;updateInputs();resetMessage()};
+$('compare').onclick=runCheck;
+$('export').onclick=downloadReport;
+$('prev').onclick=()=>{index=Math.max(0,index-PAGE);renderRows();focusAt('report-title')};
+$('next').onclick=()=>{index+=PAGE;renderRows();focusAt('report-title')};
+for (const ev of ['dragover','drop']) {
+  document.addEventListener(ev,e=>{if(e.dataTransfer.types.includes('Files')) e.preventDefault()});
+}
+loadSample().then(()=>{
+  if (location.hash==='#files') showEditor();
+});
+
+</script>
+</body>
+</html>
